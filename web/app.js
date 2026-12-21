@@ -222,6 +222,7 @@ function lifeOf(name) {
 function renderServices() {
   for (const card of document.querySelectorAll('.service')) {
     const name = card.dataset.name, n = node(name), lc = lifeOf(name);
+    setText($('.port', card), n && n.url ? n.url : 'Đang chờ địa chỉ…');
     const healthOk = !!(n && n.health && n.health.ok === true && !n.stale && !S.dashDown);
     const healthBad = !!(n && (n.stale || n.error));
     let lifeText, lifeCls;

@@ -1,6 +1,12 @@
 # Đặc tả dashboard web điều khiển và trình diễn 2PC
 
-## 1. Mục tiêu và trạng thái
+## Cập nhật bản tích hợp 21/12/2026
+
+UI, API và ProcessManager đã tích hợp qua `python run_dashboard.py`. GET overview trả thêm `url` tại mỗi node, kể cả khi node stale/unavailable, để giao diện hiển thị địa chỉ cấu hình thật. RPC/schema nghiệp vụ không đổi. Lifecycle Windows quản lý executable Python thực, stop/restart giải phóng cổng/log và giữ DB. Manager sau close_all từ chối start mới; cleanup báo lỗi thay vì bỏ qua.
+
+Các tiêu chí dưới đây tiếp tục là contract; bảng trạng thái ngày 09/11 là lịch sử. Kết quả mới, môi trường và commit kiểm chứng ở [ACCEPTANCE.md](ACCEPTANCE.md). A18 kiểm tra restart node đang chạy; A19 kiểm tra dashboard restart đổi session, retry vẫn giữ booking token. A00 kiểm tra địa chỉ cổng tùy chỉnh.
+
+## 1. Mục tiêu và trạng thái lịch sử
 
 Dashboard là ứng dụng web cục bộ để nhóm và giảng viên quan sát giao dịch đặt combo một chỗ máy bay và một phòng khách sạn bằng 2PC. Backend/CLI hiện có là nền tảng. Cập nhật 09/11: API độc lập của Khoa đã có entry `run_dashboard_api.py`; UI và process manager thật chưa tích hợp, chưa nghiệm thu dashboard/browser. Phần dưới giữ yêu cầu mục tiêu; xem mục 8 để nối API. Giữ 14 ngày/126 giờ công theo [kế hoạch nhóm](plan.md).
 

@@ -1,5 +1,14 @@
 # Bàn giao phần của Khoa — API và kiểm soát tích hợp
 
+## Cập nhật phiên hoàn thiện 21/12/2026
+
+Coordinator giữ nguyên state machine đã kiểm chứng: quyết định bền vững trước pha 2, không đảo quyết định, replay tới đủ ACK. Dashboard đã tích hợp UI và manager; overview bổ sung `url` từng node lấy từ cấu hình. CLI bắt buộc token cho book/begin, lỗi có payload/tx; load giữ đủ kết quả. Tài liệu hiện tại và kết quả nghiệm thu nằm trong [ACCEPTANCE.md](ACCEPTANCE.md), [README](../README.md), [báo cáo Word](Bao_cao_HTPT_2PC_Ke_hoach_14_ngay.docx). Các trạng thái PR/CI và việc chưa làm trong phần lịch sử dưới đây phản ánh ngày lập bản bàn giao, không phải trạng thái hiện tại.
+
+Lecture 11 đã được cung cấp: trang PDF 16, 20, 24, 42 liên quan tới giao dịch dịch vụ và idempotency. Giao thức hiện tại là RPC JSON-over-HTTP, không tuyên bố tương thích WS-AtomicTransaction/XA hoặc REST đầy đủ.
+
+## Lịch sử bàn giao
+
+
 Ngày cập nhật: 09/11/2026, Asia/Saigon. Tổng baseline của Khoa 42h, nhóm 126h;
 đây là effort kế hoạch, không phải giờ đã tiêu. D1 = 07/11, D14 = 20/11.
 

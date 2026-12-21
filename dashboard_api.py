@@ -173,6 +173,7 @@ class DashboardAPI:
                     'code': exc.code if isinstance(exc, UpstreamError) else 'protocol_error',
                     'message': str(exc)})
             result['lifecycle'] = {'state': 'unmanaged', 'managed': False}
+            result['url'] = self.urls[name]
             return result
 
     def overview(self) -> dict:

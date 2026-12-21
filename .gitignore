@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 data/
 .venv/
+logs/
+browser_evidence/
+output/
+data-demo*/
+logs-demo*/

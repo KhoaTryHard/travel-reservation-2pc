@@ -3,6 +3,10 @@
 Ngày cập nhật: 14/11/2026. Phạm vi: W09 (dashboard tiếng Việt), W10 (kiểm thử trình duyệt/demo), W11 (hướng dẫn, đóng gói).
 Mọi con số dưới đây là kết quả đã chạy thật trong tài liệu này hoặc được ghi rõ là chưa chạy.
 
+## Cập nhật phiên hoàn thiện 21/12/2026
+
+UI/API/lifecycle đã tích hợp trong `run_dashboard.py`. Header dịch vụ lấy URL cấu hình thật từ overview. CLI `book`/`begin` bắt buộc token; lỗi giữ payload/tx; load xuất manifest token trước gửi và giữ kết quả từng worker. Công cụ browser/demo xuất UTF-8 trên Windows. Browser bổ sung kiểm tra cổng tùy chỉnh, restart node đang chạy và dashboard restart đổi session nhưng giữ booking token. CI có Chromium. Xem [ACCEPTANCE.md](ACCEPTANCE.md) cho kết quả mới; các kết quả ngày 14/11 dưới đây chỉ là lịch sử.
+
 ## Đã làm
 
 | Tệp | Nội dung |
@@ -30,20 +34,16 @@ python run_dashboard.py            # hoặc: py -3 run_dashboard.py
 Mở `http://127.0.0.1:8080`. Trên máy có nhiều Python (MSYS2, XAMPP…) hãy dùng `py -3`, vì `python` có thể trỏ nhầm.
 Tùy chọn: `--port`, `--base-port` (Coordinator; Airline = +1, Hotel = +2), `--data-dir`, `--log-dir`, `--no-autostart`.
 
-**Phụ thuộc:** `lifecycle.py` của Hữu. Trên `develop` hiện tại PR #36 đã bị revert (commit `546c998`), tệp nằm ở commit `32e0e67` / nhánh `feat/13-lifecycle-manager`. Khi thiếu nó, dashboard vẫn chạy nhưng các nút Chạy/Dừng/Khởi động lại bị khóa và có banner giải thích.
+**Phụ thuộc:** `lifecycle.py` đã có trong bản tích hợp hiện tại. Runtime ứng dụng dùng thư viện chuẩn; browser test cần `requirements-test.txt`.
 
 ## Kết quả kiểm thử đã chạy (14/11/2026)
 
 - `python -m unittest discover -s tests`: **48/48 đạt** trên Linux, Python 3.12.3 (không gồm `tests/test_lifecycle.py` của Hữu vì tệp đó chưa nằm trên `develop`).
 - `python tests/browser_check.py`: **17/17 ca PASS** với Chromium 153 headless (Playwright 1.63) trên Linux. Các ca: A00–A05, A08, A09, A11–A15, A17 (xem `docs/evidence/browser-20261114/report.md`), dùng `lifecycle.py` từ commit `32e0e67`.
 
-## Chưa làm / chưa có bằng chứng — phải tự làm
+## Điều kiện ngoài kiểm thử tự động
 
-1. **Chạy trên Chrome và Edge ở máy thuyết trình** (M3/A17): `python tests/browser_check.py --browser chrome` rồi `--browser msedge`; lưu `report.md` và ảnh vào issue #8/#9. Lần chạy ở trên không phải Chrome/Edge và không phải Windows.
-2. Diễn tập bằng tay 12–15 phút theo bảng bên dưới; nhìn trực tiếp độ rõ khi chiếu (cỡ chữ, tương phản). Ảnh chụp tự động không thay cho việc này.
-3. `lifecycle.py` thật phải được merge lại vào `develop` (Hữu); `dashboard_api.py` cần Khoa review thay đổi `static_dir`.
-4. Chưa thêm bước chạy trình duyệt vào CI (cần Playwright). Chưa kiểm thử khi dashboard bị restart giữa chừng (token phiên đổi): UI có xử lý 403 `invalid_session` bằng cách lấy token mới rồi gửi lại cùng nội dung, nhưng ca này chưa chạy.
-5. Chưa cập nhật bản Word/Drive: báo cáo vẫn ghi dashboard “chưa triển khai”. Chỉ sửa sau khi nhóm chấp nhận các bằng chứng trên, và ghi đúng giới hạn.
+Diễn tập trực tiếp 12–15 phút, kiểm tra khi trình chiếu và xác nhận phần sở hữu của từng thành viên vẫn cần nhóm thực hiện. Không suy ra các việc này đã xong từ kết quả tự động. Báo cáo Word trong repository được cập nhật cùng bản phát hành; không tuyên bố đã đồng bộ Drive khi chưa thực hiện.
 
 ## Kịch bản demo cho SV3 (khớp đặc tả mục 6)
 

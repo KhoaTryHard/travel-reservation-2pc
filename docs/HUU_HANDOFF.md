@@ -9,6 +9,12 @@
 
 ---
 
+## Cập nhật phiên hoàn thiện 21/12/2026
+
+Lifecycle Windows dùng Python executable thực cùng phiên bản đã chọn, tránh quản lý PID của venv launcher. Stop/restart chờ child và cổng được giải phóng; cleanup thử mọi node và báo lỗi nếu không dọn được. Manager đã đóng từ chối start mới. Đã bổ sung test restart 5 lần từ venv thật, kiểm tra tồn 4, cổng và khả năng đổi tên/xóa log. Kết quả phiên bản cuối ở [ACCEPTANCE.md](ACCEPTANCE.md); các số liệu bên dưới là lịch sử bàn giao.
+
+Demo `demo_sv2.py` mặc định dùng DB/log tạm sạch; truyền `--data-dir` nếu cần giữ DB. Không dùng script demo để thay đổi DB của dashboard đang chạy.
+
 ## 1. Khởi chạy Nhanh & Kiểm thử (Quick Start)
 
 ### 1.1. Chạy bản demo trực quan phần SV2 (`demo_sv2.py`)
@@ -67,17 +73,17 @@ Mỗi Resource Manager (`airline` và `hotel`) sử dụng một tệp SQLite đ
 
 | Bảng | Cột & Ràng buộc chính | Vai trò trong 2PC |
 |---|---|---|
-| `inventory` | `resource TEXT PRIMARY KEY`, `available INTEGER NOT NULL CHECK(available >= 0)` | Lưu tồn kho thực tế (mặc định `DEFAULT = 5`). **Chỉ trừ 1 khi nhận quyết định `COMMIT`**; không bao giờ âm (`available >= 0`). |
-| `locks` | `resource TEXT PRIMARY KEY`, `tx TEXT NOT NULL UNIQUE`, `updated REAL NOT NULL` | Khóa độc quyền trên từng `resource` trong pha `PREPARE`. Ngăn hai giao dịch đồng thời giữ cùng một tài nguyên. |
-| `reservations` | `tx TEXT PRIMARY KEY`, `resource TEXT`, `state TEXT NOT NULL`, `updated REAL NOT NULL` | Lưu trạng thái giao dịch tại RM: `PREPARED`, `COMMITTED`, hoặc `ABORTED`. Khi ghi tombstone cho giao dịch chưa từng `PREPARE`, cột `resource` mang giá trị `NULL` và `state = 'ABORTED'`. |
-| `events` | `seq INTEGER PRIMARY KEY AUTOINCREMENT`, `ts REAL NOT NULL`, `tx TEXT`, `event TEXT NOT NULL`, `detail TEXT` | Nhật ký sự kiện bền vững theo thứ tự thời gian phục vụ đối chiếu trên Dashboard. |
+| `inventory` | `resource TEXT PRIMARY KEY`, `available INTEGER CHECK(available >= 0)` | Lưu tồn kho thực tế (mặc định `DEFAULT = 5`). **Chỉ trừ 1 khi nhận quyết định `COMMIT`**; không bao giờ âm (`available >= 0`). |
+| `locks` | `resource TEXT PRIMARY KEY`, `tx TEXT UNIQUE` | Khóa độc quyền trên từng `resource` trong pha `PREPARE`. Ngăn hai giao dịch đồng thời giữ cùng một tài nguyên. |
+| `reservations` | `tx TEXT PRIMARY KEY`, `resource TEXT`, `state TEXT` | Lưu trạng thái giao dịch tại RM: `PREPARED`, `COMMITTED`, hoặc `ABORTED`. Khi ghi tombstone cho giao dịch chưa từng `PREPARE`, cột `resource` mang giá trị `NULL` và `state = 'ABORTED'`. |
+| `events` | `seq INTEGER PRIMARY KEY`, `tx TEXT`, `state TEXT`, `at TEXT DEFAULT CURRENT_TIMESTAMP` | Nhật ký sự kiện bền vững theo thứ tự thời gian phục vụ đối chiếu trên Dashboard. |
 
 ### 3.2. Quy tắc Đối chiếu Tồn kho, Khóa và Trạng thái Giao dịch (`W05`)
 1. **Pha 1 (`prepare`):**
    - Nếu `tx` đã tồn tại trong `reservations`:
      - Trả `vote = True` nếu `state IN ('PREPARED', 'COMMITTED')` và `resource` khớp (idempotent).
      - Trả `vote = False` nếu `state == 'ABORTED'` (bao gồm cả trường hợp **tombstone** do Coordinator đã hủy vì timeout trước khi gói tin `PREPARE` đến).
-   - Nếu `tx` mới: Kiểm tra `locks` trên `resource` trống và `inventory.available > 0`. Nếu thỏa mãn, ghi nguyên tử vào `locks` và `reservations(tx, resource, 'PREPARED')` trong cùng một giao dịch SQLite (`with self.db:`). **Chưa trừ `inventory.available` ở pha 1.**
+   - Nếu `tx` mới: Kiểm tra `locks` trên `resource` trống và `inventory.available > 0`. Nếu thỏa mãn, ghi nguyên tử vào `locks` và `reservations(tx, resource, 'PREPARED')` trong cùng một giao dịch SQLite (`with db(self.path) as c:`). **Chưa trừ `inventory.available` ở pha 1.**
 2. **Pha 2 (`commit` / `abort`):**
    - **`commit(tx)`:**
      - Nếu `state == 'COMMITTED'`: trả kết quả thành công ngay lập tức (**idempotent commit** — tuyệt đối không trừ `inventory.available` lần thứ hai khi Coordinator phát lại lệnh `COMMIT` do mất ACK).
@@ -108,7 +114,7 @@ Mỗi Resource Manager (`airline` và `hotel`) sử dụng một tệp SQLite đ
 ### Hướng dẫn Vận hành & Xử lý Sự cố (`W08`)
 1. **Xử lý lỗi cổng bận (`409 port_busy`):**
    - Nếu cổng `8000`, `8001`, hoặc `8002` đang bị một tiến trình cũ bên ngoài chiếm giữ, Dashboard sẽ báo lỗi `port_busy` (`409`).
-   - Cách xử lý: Đóng terminal đang chạy tiến trình cũ hoặc truyền cổng tùy chỉnh qua tham số `--coordinator-port`, `--airline-port`, `--hotel-port` khi khởi chạy Dashboard.
+   - Cách xử lý: Đóng terminal đang chạy tiến trình cũ hoặc truyền cổng tùy chỉnh qua tham số `--base-port` (Coordinator; Airline = +1, Hotel = +2) khi khởi chạy Dashboard.
 2. **Xem nhật ký tiến trình (`logs/`):**
    - Nhật ký chi tiết của từng node nằm tại `logs/coordinator.log`, `logs/airline.log`, `logs/hotel.log`.
 3. **Chuẩn bị dữ liệu sạch trước buổi Demo & Quy tắc khi Demo Crash/Recovery:**
@@ -119,7 +125,7 @@ Mỗi Resource Manager (`airline` và `hotel`) sử dụng một tệp SQLite đ
 
 ## 5. Bằng chứng Kiểm thử & Đối chiếu Tiêu chí Nghiệm thu (`#12` – `#18`)
 
-### 5.1. Danh sách 11 bài kiểm thử tự động trong [tests/test_lifecycle.py](../tests/test_lifecycle.py)
+### 5.1. Danh sách 11 bài kiểm thử gốc trong [tests/test_lifecycle.py](../tests/test_lifecycle.py)
 
 | STT | Tên bài kiểm thử (`LifecycleTests`) | Issue đối chiếu | Kết quả | Nội dung kiểm chứng thực tế |
 |---|---|---|---|---|
@@ -144,5 +150,5 @@ Mỗi Resource Manager (`airline` và `hotel`) sử dụng một tệp SQLite đ
 | **#14 (`W06b`)** | Lifecycle lặp, phát hiện crash và log | [lifecycle.py](../lifecycle.py) (`_refresh`, `_control_locks`, `_log_path`), Test 1, 4, 5, 6, 9 trong [tests/test_lifecycle.py](../tests/test_lifecycle.py). |
 | **#15 (`W06c`)** | Ownership, cổng bận và cleanup an toàn | [lifecycle.py](../lifecycle.py) (`_port_busy`, `close_all`, `control`), Test 3, 7, 8, 9 trong [tests/test_lifecycle.py](../tests/test_lifecycle.py). |
 | **#16 (`W07a`)** | Kiểm thử crash/recovery, PREPARED và tombstone | Test 4, 10, 11 trong [tests/test_lifecycle.py](../tests/test_lifecycle.py) kết hợp [tests/test_system.py](../tests/test_system.py). |
-| **#17 (`W07b`)** | Hồi quy lifecycle/cổng và bàn giao bằng chứng | Toàn bộ 11/11 test trong [tests/test_lifecycle.py](../tests/test_lifecycle.py) và toàn bộ suite trên 4 môi trường CI. |
+| **#17 (`W07b`)** | Hồi quy lifecycle/cổng và bàn giao bằng chứng | Bộ kiểm thử gốc 11/11 test trong [tests/test_lifecycle.py](../tests/test_lifecycle.py) và toàn bộ suite trên 4 môi trường CI. |
 | **#18 (`W08`)** | Tài liệu dữ liệu, lifecycle và vận hành | Tài liệu [docs/HUU_HANDOFF.md](HUU_HANDOFF.md) này (sơ đồ DB, khóa, lifecycle, vận hành, chuẩn bị demo). |
