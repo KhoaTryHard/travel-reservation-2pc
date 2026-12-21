@@ -47,6 +47,7 @@ class APITests(unittest.TestCase):
 
     def test_snapshot_normalizes_json_and_ack_without_mutating_source(self):
         result = self.api.overview()
+        self.assertEqual(result['nodes']['hotel']['url'], URLS['hotel'])
         row = result['nodes']['coordinator']['snapshot']['transactions'][0]
         self.assertIsInstance(row['payload'], dict)
         self.assertEqual(row['ack'], ['airline'])

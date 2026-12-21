@@ -1,6 +1,18 @@
 # Kế hoạch 14 ngày xây dựng dashboard trình diễn 2PC
 
-## Mục tiêu và trạng thái
+## Trạng thái phiên hoàn thiện 21/12/2026
+
+W01–W11 được rà soát trên bản tích hợp hiện tại. Coordinator/RM, dashboard/API/lifecycle, CLI/chaos, kiểm thử và tài liệu đã có mã hoặc đầu ra cụ thể. [ACCEPTANCE.md](ACCEPTANCE.md) là nguồn kết quả mới. Các lịch, effort và trạng thái ngày 09/11 phía dưới được giữ như kế hoạch lịch sử; không dùng để khẳng định giờ công thực tế hoặc phần trăm hoàn thành của từng người.
+
+| Nhóm việc | Đầu ra phiên hoàn thiện |
+|---|---|
+| W01–W04 (SV1) | Contract URL node, review 2PC/ACK, tích hợp, báo cáo và ma trận đề bài/test |
+| W05–W08 (SV2) | Schema đúng mã, lifecycle Windows/venv, kiểm thử restart và cleanup, hướng dẫn persistence |
+| W09–W11 (SV3) | Retry CLI, UI địa chỉ thật, browser/CI, demo xác nhận trạng thái và ZIP chạy sạch |
+
+Thông tin lớp/giảng viên, effort thực tế, diễn tập trực tiếp trên máy thuyết trình và xác nhận cá nhân vẫn cần nhóm xác nhận. Không tự đánh dấu các mục này Done.
+
+## Kế hoạch lịch sử — mục tiêu và trạng thái
 
 Sản phẩm mục tiêu là ứng dụng web cục bộ đặt combo một chỗ máy bay và một phòng khách sạn, quan sát giao dịch 2PC và điều khiển Coordinator, Airline, Hotel trên trình duyệt. CLI tiếp tục phục vụ kiểm thử và đối chiếu. Xem [đặc tả dashboard](DASHBOARD_SPEC.md) để triển khai UI, API, quản lý tiến trình và demo.
 

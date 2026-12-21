@@ -19,6 +19,7 @@ Standard library only.
 from __future__ import annotations
 
 import os
+import json
 import socket
 import subprocess
 import sys
@@ -43,6 +44,27 @@ STOP_TIMEOUT = 5.0     # seconds to wait after terminate() before kill()
 ADDRESS_IN_USE = ('address already in use', 'winerror 10048', 'winerror 10013', 'eaddrinuse')
 
 
+def server_python(python: str | None = None) -> str:
+    """Resolve the real interpreter on Windows, avoiding a venv redirector PID.
+
+    The servers use only the standard library. Resolve explicit interpreters
+    using that interpreter, preserving the caller's selected Python version.
+    """
+    selected = python or sys.executable
+    if os.name != 'nt':
+        return selected
+    if python is None or os.path.abspath(selected) == os.path.abspath(sys.executable):
+        resolved = getattr(sys, '_base_executable', selected)
+    else:
+        result = subprocess.run(
+            [selected, '-c', 'import json,sys; print(json.dumps(getattr(sys,"_base_executable",sys.executable)))'],
+            check=True, capture_output=True, text=True, timeout=10)
+        resolved = json.loads(result.stdout)
+    if not isinstance(resolved, str) or not Path(resolved).is_file():
+        raise ValueError('Cannot resolve the Python server executable')
+    return resolved
+
+
 class ProcessManager:
     def __init__(self, root: str | Path | None = None, data_dir: str | Path | None = None,
                  log_dir: str | Path | None = None, ports: dict | None = None,
@@ -51,7 +73,7 @@ class ProcessManager:
         self.root = Path(root or Path(__file__).resolve().parent)
         self.data_dir = Path(data_dir or self.root / 'data')
         self.log_dir = Path(log_dir or self.root / 'logs')
-        self.python = python or sys.executable          # same interpreter as the dashboard
+        self.python = server_python(python)
         self.start_timeout, self.stop_timeout = start_timeout, stop_timeout
         self.enable_chaos = enable_chaos
         self.ports = {name: SERVICES[name][1] for name in NAMES}
@@ -61,6 +83,7 @@ class ProcessManager:
             self.ports.update(ports)
         self._control_locks = {name: threading.Lock() for name in NAMES}  # one control() per node
         self._mu = threading.Lock()                                       # guards _state only
+        self._closing = False
         self._state = {name: {'proc': None, 'state': 'stopped', 'error': None, 'log': None}
                        for name in NAMES}
 
@@ -134,6 +157,9 @@ class ProcessManager:
         if name not in NAMES or action not in ACTIONS:
             raise LifecycleError(404, 'not_found', 'Unknown service/action')
         with self._control_locks[name]:                  # serialize lifecycle per node
+            with self._mu:
+                if self._closing and action != 'stop':
+                    raise LifecycleError(503, 'manager_closed', 'Process manager is shutting down')
             self._refresh(name)
             if action in ('stop', 'restart'):
                 self._stop(name)
@@ -143,12 +169,17 @@ class ProcessManager:
 
     def close_all(self) -> None:
         """Cleanup on shutdown: stop only the children we own. DB files are kept."""
+        with self._mu:
+            self._closing = True
+        errors = []
         for name in NAMES:
             with self._control_locks[name]:
                 try:
                     self._stop(name)
-                except Exception:                        # keep cleaning the other nodes
-                    pass
+                except Exception as exc:                 # still clean the other nodes
+                    errors.append(f'{name}: {exc}')
+        if errors:
+            raise LifecycleError(503, 'cleanup_failed', '; '.join(errors))
 
     def __enter__(self) -> 'ProcessManager':
         return self
@@ -214,6 +245,13 @@ class ProcessManager:
             entry = self._state[name]
             entry.update(state='stopped', proc=None, error=None)
             self._close_log(entry)
+        deadline = time.monotonic() + self.stop_timeout
+        while self._port_busy(name):
+            if time.monotonic() >= deadline:
+                message = f'Port {self.ports[name]} remains busy after the owned child exited'
+                self._set(name, state='failed', error=message)
+                raise LifecycleError(409, 'port_busy', message)
+            time.sleep(0.05)
 
     def _terminate(self, proc: subprocess.Popen) -> None:
         if proc.poll() is None:

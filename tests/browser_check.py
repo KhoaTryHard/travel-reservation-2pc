@@ -26,6 +26,9 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from lifecycle import server_python
+from run_dashboard import force_utf8_output
 
 
 def free_port(start: int) -> int:
@@ -92,6 +95,7 @@ class Report:
 
 
 def main() -> int:
+    force_utf8_output()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--browser', default='chromium', choices=['chromium', 'chrome', 'msedge'])
     parser.add_argument('--headed', action='store_true')
@@ -116,11 +120,15 @@ def main() -> int:
     url = f'http://127.0.0.1:{dash_port}/'
     ports = {'coordinator': base, 'airline': base + 1, 'hotel': base + 2}
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0
-    dash = subprocess.Popen([sys.executable, 'run_dashboard.py', '--port', str(dash_port), '--base-port', str(base),
-                             '--data-dir', str(data_dir), '--log-dir', str(log_dir)], cwd=ROOT,
-                            stdout=open(out / 'dashboard_stdout.log', 'wb'), stderr=subprocess.STDOUT,
-                            stdin=subprocess.DEVNULL, creationflags=flags,
-                            env={**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1'})
+    def launch_dashboard():
+        with open(out / 'dashboard_stdout.log', 'ab') as log:
+            return subprocess.Popen([server_python(), 'run_dashboard.py', '--port', str(dash_port),
+                                     '--base-port', str(base), '--data-dir', str(data_dir),
+                                     '--log-dir', str(log_dir)], cwd=ROOT,
+                                    stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                    creationflags=flags,
+                                    env={**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1'})
+    dash = launch_dashboard()
     rep = Report(out)
     page_errors, max_inflight = [], {'now': 0, 'max': 0}
     try:
@@ -208,6 +216,7 @@ def main() -> int:
             def a00():
                 for n in ('coordinator', 'airline', 'hotel'):
                     wait_svc(n, 'Đang chạy')
+                    wait_text(f'.service[data-name={n}] .port', f'127.0.0.1:{ports[n]}')
                 wait_avail('airline', 5); wait_avail('hotel', 5)
                 width = page.evaluate('[document.documentElement.scrollWidth, window.innerWidth]')
                 assert width[0] <= width[1] + 1, f'tràn ngang ở 1280px: {width}'
@@ -332,6 +341,52 @@ def main() -> int:
                 rep.shot('06_replay_commit')
                 return 'giữ COMMITTED sau restart, replay đủ ACK; tồn 4→3 đúng một lần'
             rep.step('A09', 'Coordinator crash sau quyết định → restart → COMMIT replay một lần', a09_after_decision)
+
+            def a18_live_restart():
+                before = fetch_json(url + 'api/overview')['nodes']['hotel']['lifecycle']['pid']
+                svc_click('hotel', 'restart')
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline:
+                    node = fetch_json(url + 'api/overview')['nodes']['hotel']
+                    if node['lifecycle']['state'] == 'running' and node['lifecycle']['pid'] != before:
+                        break
+                    time.sleep(.1)
+                else:
+                    raise AssertionError('restart không tạo server mới')
+                wait_svc('hotel', 'Đang chạy'); wait_avail('hotel', 3)
+                return 'restart node đang chạy: PID mới, cổng cũ, tồn giữ 3'
+            rep.step('A18', 'Restart trực tiếp node đang chạy', a18_live_restart)
+
+            def a19_dashboard_restart():
+                nonlocal dash
+                old_session = fetch_json(url + 'api/session')['session_token']
+                stop_dashboard(dash)
+                dash = launch_dashboard()
+                deadline = time.monotonic() + 40
+                while time.monotonic() < deadline:
+                    try:
+                        nodes = fetch_json(url + 'api/overview')['nodes']
+                        if all(n['lifecycle']['state'] == 'running' and not n['stale'] for n in nodes.values()):
+                            break
+                    except Exception:
+                        pass
+                    time.sleep(.2)
+                else:
+                    raise AssertionError('dashboard restart không sẵn sàng')
+                assert fetch_json(url + 'api/session')['session_token'] != old_session, 'session không đổi'
+                with page.expect_response(lambda response: response.url.endswith('/api/bookings')
+                                          and response.status == 200) as reply:
+                    page.click('#bk-retry')
+                result = reply.value.json()
+                assert result['token'] == state['t5'] and result['complete'], result
+                wait_result('COMMITTED — đủ ACK')
+                for name in ports:
+                    wait_svc(name, 'Đang chạy')
+                wait_js("(t) => [...document.querySelectorAll('#tx-body tr')].filter(tr => tr.children[1].textContent === t).length === 1", state['t5'])
+                wait_avail('airline', 3); wait_avail('hotel', 3)
+                assert rows_for(state['t5']) == 1, 'token xuất hiện nhiều giao dịch'
+                return 'session mới; trình duyệt lấy lại session rồi retry token cũ, tồn vẫn 3/3'
+            rep.step('A19', 'Dashboard restart và retry với session mới', a19_dashboard_restart)
 
             def a05_hotel_stop():
                 svc_click('hotel', 'stop'); wait_svc('hotel', 'Đã dừng')

@@ -3,6 +3,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from common import rpc,RpcError
+from lifecycle import server_python
 ROOT=Path(__file__).resolve().parents[1]
 
 class SystemTests(unittest.TestCase):
@@ -13,7 +14,7 @@ class SystemTests(unittest.TestCase):
             self.urls[name]='http://127.0.0.1:'+str(self.ports[name])
         for name in self.urls: self.start(name)
     def start(self,name):
-        args=[sys.executable,str(ROOT/'server.py'),'coordinator' if name=='coordinator' else 'participant','--port',str(self.ports[name]),'--db',str(Path(self.tmp.name)/(name+'.db')),'--enable-chaos']
+        args=[server_python(),str(ROOT/'server.py'),'coordinator' if name=='coordinator' else 'participant','--port',str(self.ports[name]),'--db',str(Path(self.tmp.name)/(name+'.db')),'--enable-chaos']
         if name=='coordinator': args+=['--airline',self.urls['airline'],'--hotel',self.urls['hotel']]
         self.procs[name]=subprocess.Popen(args,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         for _ in range(100):

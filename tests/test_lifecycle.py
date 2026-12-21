@@ -5,6 +5,9 @@ import tempfile
 import threading
 import time
 import unittest
+import os
+import venv
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -84,6 +87,49 @@ class LifecycleTests(unittest.TestCase):
         inventory = rpc(self.url('airline'), 'snapshot')['inventory']
         self.assertEqual(inventory[0]['available'], 4)   # 5 -> 4 survived the restart
         self.assertTrue(Path(after['db']).exists())
+
+    def test_repeated_restart_from_explicit_venv_releases_port_and_logs(self):
+        env_dir = Path(self.tmp.name) / 'venv'
+        venv.EnvBuilder(with_pip=False).create(env_dir)
+        executable = env_dir / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+        manager = ProcessManager(root=ROOT, data_dir=Path(self.tmp.name) / 'venv-data',
+                                 log_dir=Path(self.tmp.name) / 'venv-logs',
+                                 ports=self.ports, python=str(executable))
+        self.addCleanup(manager.close_all)
+        first = manager.control('airline', 'start')
+        rpc(self.url('airline'), 'prepare', {'tx': 'restart-reservation'})
+        rpc(self.url('airline'), 'commit', {'tx': 'restart-reservation'})
+        previous_pid = first['pid']
+        for _ in range(5):
+            record = manager.control('airline', 'restart')
+            self.assertNotEqual(previous_pid, record['pid'])
+            previous_pid = record['pid']
+            self.assertEqual(rpc(self.url('airline'), 'snapshot')['inventory'][0]['available'], 4)
+        manager.close_all()
+        with self.assertRaises(RpcError):
+            rpc(self.url('airline'), 'health', timeout=.5)
+        log = Path(first['log'])
+        moved = log.with_suffix('.closed')
+        log.rename(moved)  # Windows rejects this if any child still owns the log.
+        moved.unlink()
+
+    def test_shutdown_rejects_late_autostart(self):
+        self.manager.close_all()
+        with self.assertRaises(LifecycleError) as caught:
+            self.manager.control('hotel', 'start')
+        self.assertEqual(caught.exception.code, 'manager_closed')
+
+    def test_cleanup_reports_failure_after_attempting_every_node(self):
+        visited = []
+        def stop(name):
+            visited.append(name)
+            if name == 'coordinator':
+                raise RuntimeError('simulated cleanup failure')
+        with patch.object(self.manager, '_stop', side_effect=stop):
+            with self.assertRaises(LifecycleError) as caught:
+                self.manager.close_all()
+        self.assertEqual(caught.exception.code, 'cleanup_failed')
+        self.assertEqual(set(visited), set(NAMES))
 
     def test_busy_port_is_reported_and_external_process_is_untouched(self):
         with socket.socket() as external:
