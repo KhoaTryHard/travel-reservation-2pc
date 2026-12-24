@@ -80,6 +80,10 @@ class ProcessManager:
         if ports:
             if set(ports) != set(NAMES):
                 raise ValueError('ports must define exactly the three fixed services')
+            if any(type(port) is not int or not 1 <= port <= 65535 for port in ports.values()):
+                raise ValueError('ports must be integers between 1 and 65535')
+            if len(set(ports.values())) != len(NAMES):
+                raise ValueError('ports must be distinct for each service')
             self.ports.update(ports)
         self._control_locks = {name: threading.Lock() for name in NAMES}  # one control() per node
         self._mu = threading.Lock()                                       # guards _state only
@@ -109,12 +113,19 @@ class ProcessManager:
     def _log_path(self, name: str) -> Path:
         return self.log_dir / f'{name}.log'
 
-    def _log_tail(self, name: str, size: int = 400) -> str:
+    def _log_tail(self, name: str, size: int = 400, offset: int = 0) -> str:
         try:
-            data = self._log_path(name).read_bytes()[-size:]
+            with open(self._log_path(name), 'rb') as handle:
+                if offset > 0:
+                    handle.seek(offset)
+                data = handle.read()[-size:]
         except OSError:
             return ''
         return data.decode('utf-8', 'replace').strip()
+
+    def _is_closing(self) -> bool:
+        with self._mu:
+            return self._closing
 
     def _refresh(self, name: str) -> None:
         """Detect a child that exited on its own (crash). Caller must not hold ``_mu``."""
@@ -199,7 +210,12 @@ class ProcessManager:
                                  'does not own')
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.log_dir.mkdir(parents=True, exist_ok=True)
-        log = open(self._log_path(name), 'ab')
+        try:
+            log = open(self._log_path(name), 'ab')
+        except OSError as exc:
+            self._fail(name, f'Cannot open log file: {exc}')
+            raise LifecycleError(502, 'child_failed', f'Cannot open log file: {exc}') from exc
+        log_offset = log.tell()
         flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0
         self._set(name, state='starting', error=None, log=log)
         try:
@@ -213,8 +229,15 @@ class ProcessManager:
         role = SERVICES[name][0]
         deadline = time.monotonic() + self.start_timeout
         while time.monotonic() < deadline:
+            if self._is_closing():                       # abort startup promptly on shutdown
+                self._terminate(proc)
+                with self._mu:
+                    entry = self._state[name]
+                    entry.update(state='stopped', proc=None, error=None)
+                    self._close_log(entry)
+                raise LifecycleError(503, 'manager_closed', 'Process manager is shutting down')
             if proc.poll() is not None:                  # child died before becoming healthy
-                tail = self._log_tail(name)
+                tail = self._log_tail(name, offset=log_offset)
                 message = f'Child exited with code {proc.returncode} while starting'
                 self._fail(name, message)
                 if any(text in tail.lower() for text in ADDRESS_IN_USE):
@@ -222,7 +245,7 @@ class ProcessManager:
                 raise LifecycleError(502, 'child_failed', f'{message}: {tail}')
             try:
                 health = rpc(self._url(name), 'health', {}, timeout=0.5)
-                if health.get('ok') is True and health.get('role') == role:
+                if health.get('ok') is True and health.get('role') == role and proc.poll() is None:
                     self._set(name, state='running', error=None)
                     return
             except RpcError:
