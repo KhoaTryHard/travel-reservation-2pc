@@ -15,31 +15,36 @@ Mở http://127.0.0.1:8080 trong cửa sổ riêng tư mới để tránh yêu c
 
 ## Trình tự và kết quả mong đợi
 
-### 00–02 · Khoa mở bài
+### 00–02 · Khoa giới thiệu TP Monitor
 
-“Nếu đã trừ vé nhưng khách sạn hết phòng, hệ thống xử lý thế nào?” Chỉ vào ba DB trên sơ đồ. Đi theo đường web → API → Coordinator → hai RM. Giải thích một combo cần hai phiếu YES. Mời Khánh đặt thử và đọc mã giao dịch.
+“Nếu khách sạn hết phòng, làm sao tránh mất vé máy bay?” Chỉ vào hai DB nghiệp vụ và DB nhật ký trên sơ đồ. Giải thích một token nhận một tx. Chạy ví dụ `begin → abort → status` trong [README](../README.md) ở terminal thứ hai để minh họa hủy chủ động. Tồn vẫn là 5/5.
 
-### 02–05 · Khánh đặt và gửi lại
+### 02–04 · Khoa thực hiện hai pha
 
-1. Chọn **Mã mới**, giữ hai ô DEFAULT, nhấn **Đặt combo**. Đọc tx, COMMITTED, ACK 2/2 và tồn 4/4.
-2. Tải lại trang, nhấn **Gửi lại**. So sánh tx và tồn với lần đầu. Token đặt chỗ được lưu cùng payload để thử lại khi mất phản hồi.
-3. Chọn **Mã mới**, Hotel **MISSING**, đặt lại. Mở giao dịch ABORTED, chỉ ra tồn 4/4 và khóa đã nhả. Đổi Hotel về DEFAULT. Mời Hữu giải thích nếu cả hai đã đồng ý mà Coordinator biến mất.
+Chọn **Mã mới**, để DEFAULT/DEFAULT và **Đặt combo**. Mở tx, chỉ vào PREPARING, hai bản ghi PREPARED trong lịch sử RM, quyết định COMMITTED và ACK 2/2. Tồn 5/5 → 4/4. Mở `end_transaction`, chỉ dòng ghi quyết định trước `deliver`. Nhắc rằng ACK là xác nhận đã thực hiện, phiếu YES thể hiện RM sẵn sàng.
 
-### 05–08 · Hữu chứng minh khóa bền
+### 04–06 · Hữu minh họa rollback
 
-Chọn Coordinator, `after_votes`, `crash`, **Kích hoạt một lần**. Dùng **Mã mới** đặt DEFAULT/DEFAULT. Chỉ vào hai RM còn PREPARED và khóa, tồn vẫn 4/4. Client chưa biết kết quả. Đợi Coordinator dừng rồi bấm **Khởi động lại** trên đúng thẻ này. Nhấn **Kiểm tra** khi node đã chạy. Đối chiếu ABORTED, ACK 2/2 và khóa đã nhả. Hỏi Khoa điều gì thay đổi nếu quyết định đã ghi xuống đĩa.
+Chọn **Mã mới**, Hotel **MISSING**, đặt combo. Airline có thể giữ chỗ tạm, Hotel bỏ phiếu NO. Mở tx ABORTED, chỉ lịch sử Airline từ PREPARED sang ABORTED, khóa đã nhả và tồn 4/4. Đổi Hotel về DEFAULT.
 
-### 08–11 · Khoa phục hồi quyết định
+### 06–08 · Hữu phục hồi Hotel
 
-Lặp lại với Coordinator, `after_decision`, `crash`, **Kích hoạt một lần** và **Mã mới**. Trước khi restart, chỉ ra client cũng mất phản hồi như ca trước. **Khởi động lại** Coordinator cùng DB. Đợi COMMITTED và ACK 2/2, tồn 3/3. **Gửi lại** cùng token, xác nhận tx giữ nguyên và tồn vẫn 3/3. Mở `deliver_decision` để chỉ chỗ bỏ qua RM đã xác nhận.
+Chọn Hotel, `after_prepare`, `crash`, nhấn **Kích hoạt một lần**. Dùng **Mã mới** đặt DEFAULT/DEFAULT. Hotel vừa lưu khóa thì sập trước khi trả phiếu. Coordinator ghi ABORTED, thiếu ACK của Hotel. Chờ Hotel báo đã thoát, bấm **Chạy** trên thẻ Hotel. Kiểm tra ACK 2/2, không còn khóa và tồn 4/4.
 
-### 11–13 · Khánh chạy tải
+Mở `Participant.recover` để giải thích hai đường hoàn tất có thể chạy đồng thời. RM hỏi `status` khi còn PREPARED và Coordinator phát lại quyết định. Không suy ra đường nào chạy trước từ riêng màn hình ACK.
 
-Nhập 10 booking, 4 worker rồi nhấn **Chạy tải**. Đợi có đủ 10 kết quả. Với tồn đầu 3/3, gọi số COMMITTED là k. Kiểm tra k ≤ 3, tồn cuối mỗi bên bằng 3 − k và không còn khóa sau khi hoàn tất. Nếu còn yêu cầu chưa rõ kết quả, kiểm tra từng tx trước khi kết luận.
+### 08–10 · Khánh chứng minh retry an toàn
 
-### 13–14 · Cả nhóm kết luận
+Dùng **Mã mới** đặt combo DEFAULT/DEFAULT thành công, ghi lại tx và tồn 3/3. Tải lại trang, nhấn **Gửi lại**. So sánh tx và tồn với lần đầu. Giải thích token đặt chỗ khác token phiên web. Cùng token với payload khác sẽ bị từ chối.
 
-Khánh nhắc lại cách xử lý mất phản hồi. Hữu nêu khả năng bị chặn khi RM đang PREPARED. Khoa chốt bằng hai mốc sập và giới hạn của mô hình một Coordinator trên máy cục bộ.
+### 10–12 · Khánh mô phỏng timeout
+
+Chọn Hotel, `before_prepare`, `delay`, nhập **3 giây**, nhấn **Kích hoạt một lần**, đặt combo bằng **Mã mới**. RPC hết hạn sau 2 giây. Đợi qua giây thứ 3, kiểm tra ABORTED, ACK 2/2, không có khóa mới và tồn 3/3. Bản ghi ABORTED chặn prepare đến muộn.
+
+### 12–14 · Khoa và Khánh kết luận
+
+1. **Khoa** chọn Coordinator, `after_decision`, `crash` rồi **Kích hoạt một lần**. Dùng **Mã mới** đặt DEFAULT/DEFAULT. Client chưa biết kết quả. Khởi động lại Coordinator cùng DB, kiểm tra COMMITTED, ACK 2/2 và tồn 2/2. Chỉ vào sơ đồ `after_votes` để đối chiếu trường hợp chưa ghi quyết định, khi đó RM phải giữ khóa cho tới khi Coordinator phục hồi và hủy.
+2. **Khánh** nhập 10 booking, 4 worker, nhấn **Chạy tải**. Chờ đủ 10 kết quả. Gọi số COMMITTED là k, kiểm tra k ≤ 2 và tồn mỗi bên bằng 2 − k. Chỉ kết luận khi mọi giao dịch đã có kết quả và không còn khóa. Nêu rõ client gửi đồng thời, Coordinator tuần tự hóa pha quyết định.
 
 **Phương án dự phòng.** Nếu web mất kết nối, kiểm tra Coordinator bằng `py -3.12 client.py snapshot` và RM bằng cùng lệnh thêm `--url http://127.0.0.1:8001` hoặc `8002` thay cho `8001`. Khi cần gửi lại, dùng `py -3.12 client.py book --token MA_DA_LUU` với đúng mã và thêm `--hotel MISSING` nếu yêu cầu cũ dùng MISSING. Nếu cần diễn tập độc lập, chạy `py -3.12 demo_team.py --base-port 19200 --port 19280`. Demo này dùng cụm riêng.
 
@@ -57,7 +62,7 @@ Mở [begin_transaction, end_transaction, decision](../travel2pc/coordinator/ser
 
 ### Hữu · W05–W08
 
-Mở [prepare, _finalize](../travel2pc/resources/participant.py), [can_reserve, consume, release](../travel2pc/resources/inventory.py), [db](../travel2pc/shared/database.py) và [ProcessManager.control](../travel2pc/lifecycle/manager.py). Đối chiếu [test vòng đời](../tests/test_lifecycle.py) và [demo SV2](../demo_sv2.py).
+Mở [prepare, recover, _finalize](../travel2pc/resources/participant.py), [can_reserve, consume, release](../travel2pc/resources/inventory.py), [db](../travel2pc/shared/database.py) và [ProcessManager.control](../travel2pc/lifecycle/manager.py). Đối chiếu [test phục hồi](../tests/test_rm_recovery.py), [test vòng đời](../tests/test_lifecycle.py) và [demo SV2](../demo_sv2.py).
 
 1. **YES cam kết gì?** RM đã lưu PREPARED và khóa, đủ điều kiện thi hành commit sau này.
 2. **Vì sao restart vẫn có khóa?** Khóa là dòng trong SQLite. Khởi động lại dùng đúng tệp dữ liệu.

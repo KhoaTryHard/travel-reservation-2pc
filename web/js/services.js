@@ -17,7 +17,7 @@ const FAULT_HINT = {
   before_prepare:
     'RM nhận prepare nhưng chưa xử lý. crash: Coordinator coi là không đồng ý → ABORT. delay quá 2 giây: RPC timeout, thông điệp muộn bị tombstone chặn.',
   after_prepare:
-    'RM đã ghi PREPARED và khóa rồi mới lỗi. Khởi động lại giữ PREPARED, chờ Coordinator phát quyết định.',
+    'Nếu đã ghi PREPARED, RM giữ khóa khi khởi động lại và hỏi Coordinator qua status. Chỉ nhả khóa khi biết quyết định cuối.',
   before_commit:
     'RM nhận commit nhưng chưa áp dụng. Coordinator thử lại cho tới khi RM trả COMMITTED.',
   after_commit: 'RM đã commit nhưng mất phản hồi (mất ACK). Phát lại không được trừ tồn lần hai.',

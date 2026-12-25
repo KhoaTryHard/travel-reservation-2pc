@@ -7,7 +7,6 @@ import threading
 import time
 import unittest
 import venv
-from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,23 +17,14 @@ if str(ROOT) not in sys.path:
 import json
 from http.client import HTTPConnection
 
+from service_ports import service_ports
+
 from travel2pc.dashboard.api import DashboardAPI
 from travel2pc.dashboard.http_server import create_http_server
 from travel2pc.lifecycle.manager import NAMES, ProcessManager
 from travel2pc.resources.participant import Participant
 from travel2pc.shared.contracts import ApiError, LifecycleError
 from travel2pc.shared.rpc import RpcError, rpc
-
-
-def service_ports() -> dict[str, int]:
-    # Keep earlier sockets bound so the OS cannot reuse a port within this set.
-    with ExitStack() as stack:
-        ports = {}
-        for name in NAMES:
-            sock = stack.enter_context(socket.socket())
-            sock.bind(('127.0.0.1', 0))
-            ports[name] = sock.getsockname()[1]
-        return ports
 
 
 def wait_until(predicate, timeout=10.0):

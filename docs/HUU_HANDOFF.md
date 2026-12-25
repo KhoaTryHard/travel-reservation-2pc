@@ -191,7 +191,7 @@ Mỗi Resource Manager (`airline` và `hotel`) sử dụng một tệp SQLite đ
 
 ### 6.2. 5 câu hỏi giảng viên hay hỏi nhất về phần SV2 & cách trả lời ngắn gọn
 1. **Hỏi: Vì sao RM không tự timeout để mở khóa `PREPARED` khi Coordinator chết?**
-   - *Trả lời:* Vì sau khi RM đã bỏ phiếu `VOTE_YES` (`PREPARED`), Coordinator có thể đã ghi quyết định `COMMITTED` xuống đĩa rồi mới sập. Nếu RM tự ý hủy trong khi bên còn lại commit, hệ thống sẽ mất tính nguyên tử (atomicity). Do đó RM bắt buộc giữ khóa bền vững chờ Coordinator phục hồi và phát lại quyết định.
+   - *Trả lời:* Vì sau khi RM đã bỏ phiếu `VOTE_YES` (`PREPARED`), Coordinator có thể đã ghi quyết định `COMMITTED` xuống đĩa rồi mới sập. Nếu RM tự ý hủy trong khi bên còn lại commit, hệ thống sẽ mất tính nguyên tử (atomicity). RM giữ khóa bền vững. Khi khởi động lại, RM hỏi quyết định qua `status` và vẫn có thể nhận lệnh phát lại từ Coordinator.
 2. **Hỏi: Nếu gói `COMMIT` đã chạy xong ở Hotel nhưng Hotel sập trước khi gửi `ACK` về Coordinator thì khi Coordinator gửi lại `COMMIT`, tồn kho có bị trừ 2 lần không?**
    - *Trả lời:* Không. `commit` trong `participant.py` có tính **idempotent**: kiểm tra bảng `reservations`, nếu `state == 'COMMITTED'` thì trả về `{'state': 'COMMITTED'}` ngay mà không chạy lại câu lệnh `UPDATE inventory SET available = available - 1`.
 3. **Hỏi: Gói `PREPARE` bị trễ mạng (delay 3s > RPC timeout 2s) đến sau khi Coordinator đã quyết định `ABORT` thì chuyện gì xảy ra?**

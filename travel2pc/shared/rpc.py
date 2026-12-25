@@ -27,6 +27,8 @@ def rpc(url: str, action: str, data: dict | None = None, timeout: float = 2) -> 
         result = _request(url, action, data or {}, timeout)
     except (OSError, ValueError, HTTPException) as exc:
         raise RpcError(str(exc)) from exc
+    if not isinstance(result, dict):
+        raise RpcError('RPC response must be an object')
     if 'error' in result:
         raise RpcError(result['error'])
     return result

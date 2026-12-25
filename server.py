@@ -17,6 +17,9 @@ def main() -> None:
     p.add_argument('role', choices=['coordinator', 'participant'])
     p.add_argument('--port', type=int, required=True)
     p.add_argument('--db', required=True)
+    p.add_argument(
+        '--coordinator', default=DEFAULT_URLS['coordinator'], help='Coordinator URL for RM recovery'
+    )
     p.add_argument('--airline', default=DEFAULT_URLS['airline'])
     p.add_argument('--hotel', default=DEFAULT_URLS['hotel'])
     p.add_argument('--capacity', type=int, default=5)
@@ -63,19 +66,25 @@ def main() -> None:
         def log_message(self, *args):
             pass
 
-    if a.role == 'coordinator':
+    with ThreadingHTTPServer((HOST, a.port), Handler) as server:
+        # Chụp danh sách trước khi nhận prepare mới. RM sạch không cần chạy nền.
+        pending = app.prepared_transactions() if isinstance(app, Participant) else set()
 
-        def recovery():
-            while True:
+        def recovery(pending):
+            while isinstance(app, Coordinator) or pending:
                 try:
-                    app.recover()
+                    if isinstance(app, Coordinator):
+                        app.recover()
+                    else:
+                        pending = app.recover(a.coordinator, pending)
                 except Exception as exc:
                     print('Recovery error:', exc, flush=True)
                 time.sleep(0.5)
 
-        threading.Thread(target=recovery, daemon=True).start()
-    print(f'{a.role} listening on 127.0.0.1:{a.port}', flush=True)
-    ThreadingHTTPServer((HOST, a.port), Handler).serve_forever()
+        if isinstance(app, Coordinator) or pending:
+            threading.Thread(target=recovery, args=(pending,), daemon=True).start()
+        print(f'{a.role} listening on {HOST}:{a.port}', flush=True)
+        server.serve_forever()
 
 
 if __name__ == '__main__':

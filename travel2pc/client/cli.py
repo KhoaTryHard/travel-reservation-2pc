@@ -12,6 +12,17 @@ from travel2pc.shared.rpc import RpcError, rpc
 from .booking import book
 
 
+def run_load(args: argparse.Namespace) -> list[dict]:
+    """In danh sách yêu cầu trước khi gửi để có thể retry đúng từng token."""
+    requests = [
+        {'token': str(uuid.uuid4()), 'airline': args.airline, 'hotel': args.hotel}
+        for _ in range(args.count)
+    ]
+    print(json.dumps({'requests': requests}), file=sys.stderr, flush=True)
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+        return list(pool.map(lambda payload: book(args.url, **payload), requests))
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
@@ -36,24 +47,7 @@ def main(argv: list[str] | None = None) -> int:
         if a.action == 'book':
             result = book(a.url, a.token, a.airline, a.hotel)
         elif a.action == 'load':
-            tokens = [str(uuid.uuid4()) for _ in range(a.count)]
-            # Written before any RPC; stdout remains one JSON result array.
-            print(
-                json.dumps(
-                    {
-                        'requests': [
-                            {'token': token, 'airline': a.airline, 'hotel': a.hotel}
-                            for token in tokens
-                        ]
-                    }
-                ),
-                file=sys.stderr,
-                flush=True,
-            )
-            with ThreadPoolExecutor(max_workers=a.workers) as pool:
-                result = list(
-                    pool.map(lambda token: book(a.url, token, a.airline, a.hotel), tokens)
-                )
+            result = run_load(a)
         else:
             result = rpc(a.url, a.action, vars(a), timeout=30)
     except RpcError as exc:

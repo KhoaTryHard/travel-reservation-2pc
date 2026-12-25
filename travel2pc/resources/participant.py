@@ -5,6 +5,7 @@ PREPARED survives restart. No participant timeout may unilaterally abort it.
 from pathlib import Path
 
 from travel2pc.shared.database import EVENTS, db, event
+from travel2pc.shared.rpc import RpcError, rpc
 
 from . import inventory
 
@@ -22,6 +23,30 @@ class Participant:
             )
             c.execute('CREATE TABLE IF NOT EXISTS locks(resource TEXT PRIMARY KEY, tx TEXT UNIQUE)')
             c.execute('INSERT OR IGNORE INTO inventory VALUES (?,?)', ('DEFAULT', capacity))
+
+    def prepared_transactions(self) -> set[str]:
+        """READY trong 2PC tương ứng với PREPARED trên đĩa."""
+        with db(self.path) as c:
+            return {
+                row['tx'] for row in c.execute("SELECT tx FROM reservations WHERE state='PREPARED'")
+            }
+
+    def recover(self, coordinator: str, pending: set[str]) -> set[str]:
+        """Hỏi quyết định cho các tx còn dở lúc restart. Không giữ SQLite khi gọi RPC."""
+        for tx in pending & self.prepared_transactions():
+            try:
+                reply = rpc(coordinator, 'status', {'tx': tx})
+            except RpcError:
+                continue
+            if reply.get('tx') != tx:
+                continue
+            # ACTIVE, PREPARING hay mất kết nối đều chưa cho phép nhả khóa.
+            if reply.get('state') == 'COMMITTED':
+                self.commit(tx)
+            elif reply.get('state') == 'ABORTED':
+                self.abort(tx)
+        # Replay từ Coordinator có thể đã hoàn tất song song với truy vấn.
+        return pending & self.prepared_transactions()
 
     def handle(self, action: str, d: dict) -> dict:
         if action == 'snapshot':

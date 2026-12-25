@@ -5,6 +5,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 HOST = '127.0.0.1'
 NAMES = ('coordinator', 'airline', 'hotel')
+START_ORDER = ('airline', 'hotel', 'coordinator')
 ACTIONS = ('start', 'stop', 'restart')
 # name -> (server.py role, default port, database file inside the data directory)
 SERVICES = {

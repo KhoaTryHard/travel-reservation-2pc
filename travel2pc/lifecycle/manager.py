@@ -104,6 +104,10 @@ class ProcessManager:
     def _url(self, name: str) -> str:
         return f'http://{HOST}:{self.ports[name]}'
 
+    @property
+    def urls(self) -> dict[str, str]:
+        return {name: self._url(name) for name in NAMES}
+
     def _argv(self, name: str) -> list[str]:
         role, _, db_file = SERVICES[name]
         argv = [
@@ -117,6 +121,8 @@ class ProcessManager:
         ]
         if name == 'coordinator':
             argv += ['--airline', self._url('airline'), '--hotel', self._url('hotel')]
+        else:
+            argv += ['--coordinator', self._url('coordinator')]
         if self.enable_chaos:
             argv.append('--enable-chaos')
         return argv

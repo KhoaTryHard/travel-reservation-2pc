@@ -56,18 +56,15 @@ class Coordinator:
     def recover(self) -> None:
         with self.mutex:
             with db(self.path) as c:
-                ids = [
-                    r[0]
-                    for r in c.execute(
-                        "SELECT tx FROM transactions WHERE state IN ('COMMITTED','ABORTED')"
-                    )
-                ]
-            for tx in ids:
-                if not self.read(tx)['complete']:
-                    self.deliver(tx)
+                rows = c.execute(
+                    "SELECT tx, ack FROM transactions WHERE state IN ('COMMITTED','ABORTED')"
+                ).fetchall()
+            for row in rows:
+                if len(json.loads(row['ack'])) < len(self.participants):
+                    self.deliver(row['tx'])
 
     def begin_transaction(self, d: dict) -> dict:
-        """Một token gắn với đúng một payload và một mã giao dịch."""
+        """BEGIN_TRANSACTION ghép một token với đúng một payload và một mã giao dịch."""
         token = d.get('token')
         payload = {name: d.get(name, 'DEFAULT') for name in self.participants}
         if not isinstance(token, str) or not token or len(token) > 128:
@@ -91,26 +88,29 @@ class Coordinator:
         return self.read(tx)
 
     def end_transaction(self, tx: str) -> dict:
-        """Giữ mutex từ lúc kiểm tra quyết định tới khi gửi xong pha 2."""
+        """END_TRANSACTION điều phối hai pha dưới cùng một mutex."""
         with self.mutex:
             r = self.read(tx)
             if r['state'] in ('COMMITTED', 'ABORTED'):
                 return self.deliver(tx)
+            # Pha 1. Ghi START_2PC trước khi gửi VOTE_REQUEST cho từng RM.
             self.decision(tx, 'PREPARING')
             votes = []
             for name, url in self.participants.items():
                 try:
-                    votes.append(
-                        rpc(url, 'prepare', {'tx': tx, 'resource': r['payload'][name]})['vote']
-                    )
+                    request = {'tx': tx, 'resource': r['payload'][name]}
+                    vote = rpc(url, 'prepare', request).get('vote')
+                    votes.append(vote is True)
                 except RpcError:
                     votes.append(False)
             self.hook('after_votes')
+            # Pha 2. Ghi bền GLOBAL_COMMIT hoặc GLOBAL_ABORT trước khi phát lệnh.
             self.decision(tx, 'COMMITTED' if all(votes) else 'ABORTED')
             self.hook('after_decision')
             return self.deliver(tx)
 
     def abort(self, tx: str) -> dict:
+        """ABORT_TRANSACTION chỉ hủy giao dịch chưa có quyết định cuối."""
         with self.mutex:
             if self.read(tx)['state'] not in ('COMMITTED', 'ABORTED'):
                 self.decision(tx, 'ABORTED')
