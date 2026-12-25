@@ -1,7 +1,7 @@
-"""Kiểm thử trình duyệt thật cho dashboard (W10) — KHÔNG nằm trong `unittest discover`.
+"""Kiểm thử trình duyệt thật cho dashboard — KHÔNG nằm trong `unittest discover`.
 
 Tự khởi chạy run_dashboard.py trên cổng riêng + DB tạm (không đụng data/ của buổi demo),
-điều khiển trình duyệt bằng Playwright theo kịch bản demo (docs/DASHBOARD_SPEC.md mục 6/7),
+điều khiển trình duyệt bằng Playwright theo kịch bản demo,
 chụp ảnh từng bước và ghi biên bản Markdown. Cần travel2pc/lifecycle/manager.py (bộ quản lý tiến trình của SV2).
 
 Cài một lần:   pip install playwright

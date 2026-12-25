@@ -1,4 +1,5 @@
 """CLI retry identity and partial-load failures, including real crash/recovery."""
+
 import contextlib
 import io
 import json
@@ -7,19 +8,31 @@ import sys
 import unittest
 from unittest.mock import patch
 
-import test_system
+from rpc_cluster import RpcCluster
 
 import client
+from travel2pc.shared.config import PROJECT_ROOT
 from travel2pc.shared.rpc import RpcError
 
 
 class ClientTests(unittest.TestCase):
     def test_missing_token_and_invalid_load_never_send_rpc(self):
-        for args in (['book'], ['begin'], ['book', '--token', ''],
-                     ['load', '--count', '0'], ['load', '--workers', '9']):
-            with self.subTest(args=args), patch('travel2pc.client.cli.rpc') as call, \
-                    patch('travel2pc.client.booking.rpc') as booking_rpc:
-                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+        for args in (
+            ['book'],
+            ['begin'],
+            ['book', '--token', ''],
+            ['load', '--count', '0'],
+            ['load', '--workers', '9'],
+        ):
+            with (
+                self.subTest(args=args),
+                patch('travel2pc.client.cli.rpc') as call,
+                patch('travel2pc.client.booking.rpc') as booking_rpc,
+            ):
+                with (
+                    contextlib.redirect_stderr(io.StringIO()),
+                    self.assertRaises(SystemExit) as caught,
+                ):
                     client.main(args)
                 self.assertEqual(caught.exception.code, 2)
                 call.assert_not_called()
@@ -35,6 +48,7 @@ class ClientTests(unittest.TestCase):
 
     def test_load_keeps_all_results_and_prints_manifest_before_requests(self):
         out, err = io.StringIO(), io.StringIO()
+
         def transport(url, action, data, timeout):
             manifest = json.loads(err.getvalue())['requests']
             if action == 'begin':
@@ -43,7 +57,12 @@ class ClientTests(unittest.TestCase):
             if data['tx'] == manifest[0]['token']:
                 raise RpcError('lost commit ACK')
             return {'tx': data['tx'], 'state': 'COMMITTED'}
-        with patch('travel2pc.client.booking.rpc', side_effect=transport), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+
+        with (
+            patch('travel2pc.client.booking.rpc', side_effect=transport),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             code = client.main(['load', '--count', '3', '--workers', '2'])
         rows = json.loads(out.getvalue())
         self.assertEqual(code, 1)
@@ -55,25 +74,28 @@ class ClientTests(unittest.TestCase):
 
 class RealClientTests(unittest.TestCase):
     def test_retry_after_durable_commit_preserves_tx_and_inventory(self):
-        cluster = test_system.SystemTests('test_success_and_duplicate_end')
-        cluster.setUp()
-        try:
-            cluster.fault('coordinator', 'after_decision')
-            command = [sys.executable, str(test_system.ROOT / 'client.py'), 'book',
-                       '--url', cluster.urls['coordinator'], '--token', 'cli-retry']
-            failed = subprocess.run(command, capture_output=True, text=True, timeout=40)
-            unknown = json.loads(failed.stdout)
-            self.assertEqual(failed.returncode, 1)
-            self.assertEqual(unknown['token'], 'cli-retry')
-            self.assertIsNotNone(unknown['tx'])
-            cluster.stop('coordinator')
-            cluster.start('coordinator')
-            cluster.settled(unknown['tx'], 'COMMITTED')
-            retry = subprocess.run(command, capture_output=True, text=True, timeout=40)
-            self.assertEqual(retry.returncode, 0)
-            self.assertEqual(json.loads(retry.stdout)['tx'], unknown['tx'])
-            self.assertEqual(len(cluster.call('snapshot')['transactions']), 1)
-            for name in ('airline', 'hotel'):
-                self.assertEqual(cluster.capacity(name), 4)
-        finally:
-            cluster.tearDown()
+        cluster = RpcCluster(self)
+        cluster.fault('coordinator', 'after_decision')
+        command = [
+            sys.executable,
+            str(PROJECT_ROOT / 'client.py'),
+            'book',
+            '--url',
+            cluster.urls['coordinator'],
+            '--token',
+            'cli-retry',
+        ]
+        failed = subprocess.run(command, capture_output=True, text=True, timeout=40)
+        unknown = json.loads(failed.stdout)
+        self.assertEqual(failed.returncode, 1)
+        self.assertEqual(unknown['token'], 'cli-retry')
+        self.assertIsNotNone(unknown['tx'])
+        cluster.stop('coordinator')
+        cluster.start('coordinator')
+        cluster.settled(unknown['tx'], 'COMMITTED')
+        retry = subprocess.run(command, capture_output=True, text=True, timeout=40)
+        self.assertEqual(retry.returncode, 0)
+        self.assertEqual(json.loads(retry.stdout)['tx'], unknown['tx'])
+        self.assertEqual(len(cluster.call('snapshot')['transactions']), 1)
+        for name in ('airline', 'hotel'):
+            self.assertEqual(cluster.capacity(name), 4)

@@ -8,6 +8,8 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from rpc_cluster import RpcCluster
+
 from travel2pc.dashboard.api import DashboardAPI
 from travel2pc.dashboard.http_server import create_http_server
 from travel2pc.shared.contracts import ApiError, UpstreamError
@@ -135,13 +137,8 @@ class HTTPTests(unittest.TestCase):
 class RealRPCAPITests(unittest.TestCase):
     """Real RPC children and separate temporary DBs; no lifecycle manager or UI."""
     def setUp(self):
-        import test_system
-        self.cluster = test_system.SystemTests('test_success_and_duplicate_end')
-        self.cluster.setUp()
+        self.cluster = RpcCluster(self)
         self.api = DashboardAPI(self.cluster.urls)
-
-    def tearDown(self):
-        self.cluster.tearDown()
 
     def test_booking_retry_and_detail_use_real_rpc_data(self):
         payload = {'token': 'web-success', 'airline': 'DEFAULT', 'hotel': 'DEFAULT'}

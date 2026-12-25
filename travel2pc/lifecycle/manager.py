@@ -1,11 +1,11 @@
-"""Process manager (W06): start/stop/restart the three 2PC services as owned children.
+"""Process manager: start/stop/restart the three 2PC services as owned children.
 
 Implements the ``LifecycleManager`` protocol of ``travel2pc.shared.contracts``:
 
     snapshot() -> {name: {state, managed, pid, error, ...}}   (fast, never blocks on control)
     control(name, action) -> record                            (start / stop / restart)
 
-Rules (docs/DASHBOARD_SPEC.md, section 5 and 8):
+Rules (docs/DASHBOARD_SPEC.md):
 * Only children created here with ``Popen(shell=False)`` are ever controlled. argv, ports and
   DB paths come from a fixed service map decided by the server, never from the browser.
 * A busy port that we do not own is reported as 409 ``port_busy``; that process is never

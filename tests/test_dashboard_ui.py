@@ -49,7 +49,7 @@ class StaticServingTests(unittest.TestCase):
 
     def test_no_traversal_dotfiles_or_other_types(self):
         for path in ('/../travel2pc/dashboard/api.py', '/%2e%2e/travel2pc/dashboard/api.py', '/.git/config', '/..%2fREADME.md',
-                     '/nope.html', '/app.js/..', '/%5c..%5ctravel2pc/dashboard/api.py', '/docs/plan.md'):
+                     '/nope.html', '/app.js/..', '/%5c..%5ctravel2pc/dashboard/api.py', '/docs/ARCHITECTURE.md'):
             self.assertEqual(self.get(path)[0], 404, path)
 
     def test_host_check_still_applies_to_static_files(self):

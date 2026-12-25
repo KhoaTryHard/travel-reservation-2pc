@@ -2,20 +2,6 @@
 
 Mỗi yêu cầu đặt một vé Airline và một phòng Hotel. TP Monitor điều phối để cả hai cùng xác nhận hoặc cùng hủy. Hai RM có DB riêng. DB thứ ba lưu quyết định và ACK của Coordinator.
 
-## Chạy lab
-
-Cần Python 3.10 trở lên. Trong thư mục gốc, chạy một lệnh rồi mở [dashboard](http://127.0.0.1:8080).
-
-```powershell
-py -3.12 run_dashboard.py
-```
-
-Có thể thay `py -3.12` bằng `python`. Ba node tự khởi động trên cổng 8000–8002. Dashboard dùng cổng 8080. Ctrl+C dừng các tiến trình do dashboard tạo và giữ DB. Không chạy thêm `run_demo.py` trên cùng cổng.
-
-**Thử ngay trên DB mới.** Chọn **Mã mới**, để hai ô DEFAULT rồi **Đặt combo**. Mở giao dịch và kiểm tra COMMITTED, ACK 2/2, tồn 5/5 → 4/4. **Gửi lại** phải giữ nguyên mã giao dịch và tồn. Chọn **Mã mới**, đổi Hotel thành MISSING để kiểm tra ABORTED và không còn khóa.
-
-[Diễn tập 14 phút và 15 câu hỏi](docs/DEMO_SCRIPT.md) · [Sơ đồ hệ thống và năm luồng 2PC](docs/ARCHITECTURE.md)
-
 <a id="module"></a>
 ## Đối chiếu yêu cầu với mã nguồn
 
@@ -25,7 +11,32 @@ Có thể thay `py -3.12` bằng `python`. Ba node tự khởi động trên c�
 | Trần Lê Quang Hữu · SV2 | Airline và Hotel, khóa độc quyền, ghi tạm, rollback và hỏi quyết định sau crash | [Participant](travel2pc/resources/participant.py) · [Inventory](travel2pc/resources/inventory.py) · [Vòng đời](travel2pc/lifecycle/manager.py) |
 | Dương Quốc Khánh · SV3 | RPC client, đặt đồng thời, retry cùng token và mô phỏng lỗi | [CLI](travel2pc/client/cli.py) · [Booking](travel2pc/client/booking.py) · [Chaos](travel2pc/chaos/faults.py) · [Web](web/js/) |
 
-Trong báo cáo cũ, `coordinator.py`, `participant.py` và `lifecycle.py` tương ứng với các liên kết Coordinator, Participant và Vòng đời ở trên. `common.py` chuyển vào [shared](travel2pc/shared/), `dashboard_api.py` chuyển vào [dashboard](travel2pc/dashboard/).
+## Chạy lab
+
+Cần Python 3.10 trở lên. Trong thư mục gốc, chạy một lệnh rồi mở [dashboard](http://127.0.0.1:8080).
+
+```powershell
+py -3.12 run_dashboard.py
+```
+
+Có thể thay `py -3.12` bằng `python`. Ba node tự khởi động trên cổng 8000–8002. Dashboard dùng cổng 8080. Ctrl+C dừng các tiến trình do dashboard tạo và giữ DB. Để diễn tập với tồn mới, dùng thư mục dữ liệu mới theo [hướng dẫn](docs/DEMO_SCRIPT.md).
+
+**Thử ngay trên DB mới.** Chọn **Mã mới**, để hai ô DEFAULT rồi **Đặt combo**. Mở giao dịch và kiểm tra COMMITTED, ACK 2/2, tồn 5/5 → 4/4. **Gửi lại** phải giữ nguyên mã giao dịch và tồn. Chọn **Mã mới**, đổi Hotel thành MISSING để kiểm tra ABORTED và không còn khóa.
+
+[Diễn tập 14 phút và 15 câu hỏi](docs/DEMO_SCRIPT.md) · [Sơ đồ hệ thống và năm luồng 2PC](docs/ARCHITECTURE.md)
+
+## Kiến trúc
+
+```mermaid
+flowchart LR
+    Web["Dashboard · 8080"] --> C["TP Monitor · 8000"]
+    CLI["RPC Client"] --> C
+    C --> D[(Quyết định và ACK)]
+    C -->|2PC| A["Airline · 8001"]
+    C -->|2PC| H["Hotel · 8002"]
+    A --> V[(Vé)]
+    H --> P[(Phòng)]
+```
 
 ## Đọc một giao dịch
 
@@ -36,14 +47,34 @@ Trong báo cáo cũ, `coordinator.py`, `participant.py` và `lifecycle.py` tươ
 
 SQLite dùng WAL và `synchronous=FULL` trên từng node. `events` ghi lịch sử logic. Khi khởi động lại, Coordinator hủy ACTIVE/PREPARING và phát lại quyết định còn thiếu ACK. RM còn PREPARED hỏi `status` của Coordinator, giữ khóa khi chưa có câu trả lời cuối. Hai đường phục hồi dùng chung thao tác idempotent.
 
-## Demo và kiểm thử
+## Tám kịch bản trình diễn
+
+Mỗi lần đặt mới dùng **Mã mới**. Riêng khi thử lại, giữ nguyên token và dữ liệu. Bảng mô tả kết quả mong đợi khi chạy tuần tự trên DB mới, không có yêu cầu khác.
+
+| Ca | Người trình bày | Thao tác trên dashboard | Kết quả sau khi đủ ACK | Tồn vé/phòng |
+|---|---|---|---|---|
+| 1 | Khoa | Đặt DEFAULT/DEFAULT | COMMITTED | 4/4 |
+| 2 | Hữu | Chọn Hotel MISSING | ABORTED, nhả khóa | 4/4 |
+| 3 | Hữu | Hotel `after_prepare`, crash, đặt rồi khởi động lại | ABORTED, phục hồi khóa tạm rồi nhả khóa | 4/4 |
+| 4 | Khánh | Đặt mới, tải lại trang và gửi lại cùng token | Cùng tx, trừ tồn một lần | 3/3 |
+| 5 | Khánh | Hotel `before_prepare`, delay 3 giây | Timeout, ABORTED, không tạo lại khóa | 3/3 |
+| 6 | Khoa | Coordinator `after_votes`, crash rồi restart | Hai RM giữ khóa trước restart, sau đó ABORTED | 3/3 |
+| 7 | Khoa | Coordinator `after_decision`, crash rồi restart | Phát lại COMMITTED | 2/2 |
+| 8 | Khánh | Chạy tải 10 booking, 4 worker | 2 COMMITTED, 8 ABORTED | 0/0 |
+
+## Demo tự động và kiểm thử
+
+Chạy từng lệnh ở thư mục gốc. Demo dùng DB tạm, tự dừng cụm sau khi kiểm tra. Dừng dashboard trước khi dùng cổng mặc định hoặc thêm `--base-port 19300 --port 19380`.
 
 ```powershell
-py -3.12 demo_team.py --base-port 19300 --port 19380
-py -3.12 -m unittest discover -s tests -v
+python demo_team.py
+python demo_team.py --participant-only
+python -m unittest discover -s tests -v
 ```
 
-Demo dùng DB tạm và cổng riêng, kiểm tra đặt chỗ, retry, restart, crash Hotel, timeout và tải đồng thời. Bộ [test hệ thống](tests/test_system.py) kiểm chứng thêm các mốc sập Coordinator. [Test phục hồi RM](tests/test_rm_recovery.py) kiểm tra cả trường hợp Coordinator chỉ trả lời `status`.
+Demo nhóm kiểm tra đặt chỗ, retry, restart, crash Hotel, timeout và tải 3/2. Chế độ `--participant-only` kiểm tra đặt chỗ, retry và restart Hotel. Các ca sập Coordinator được kiểm tra trong [test hệ thống](tests/test_system.py). [Test phục hồi RM](tests/test_rm_recovery.py) kiểm chứng truy vấn quyết định khi không có lệnh phát lại.
+
+Để kiểm thử giao diện với Chrome đã cài, chạy `python -m pip install -r requirements-test.txt` rồi `python tests/browser_check.py --browser chrome`. Chạy ứng dụng chỉ cần thư viện chuẩn Python.
 
 <details>
 <summary>CLI, cấu hình và tài liệu kỹ thuật</summary>
@@ -67,14 +98,15 @@ python client.py snapshot
 python client.py snapshot --url http://127.0.0.1:8001
 ```
 
-`book` và `begin` bắt buộc `--token` (1–128 ký tự). Cùng token/payload trả cùng tx, không trừ tồn lần hai. Cùng token khác payload bị từ chối. Khi mất phản hồi, JSON lỗi giữ token, payload, tx nếu đã biết và `outcome_unknown`; retry đúng yêu cầu cũ, không đổi token. Một yêu cầu đã ABORTED muốn đặt mới phải dùng token mới.
+`book` và `begin` bắt buộc `--token` (1–128 ký tự). Cùng token/payload trả cùng tx, không trừ tồn lần hai. Cùng token khác payload bị từ chối. Khi mất phản hồi, JSON lỗi giữ token, payload, tx nếu đã biết và `outcome_unknown`. Retry đúng yêu cầu cũ, không đổi token. Một yêu cầu đã ABORTED muốn đặt mới phải dùng token mới.
 
-Load giới hạn 1–50 yêu cầu/1–8 worker. Danh sách token/payload được xuất ra stderr **trước RPC**; stdout là mảng kết quả đủ từng yêu cầu, kể cả khi có lỗi. Lưu stderr như ví dụ để tra cứu/retry riêng. Exit code: 0 nếu không có lỗi RPC (ABORTED là quyết định hợp lệ), 1 nếu có lỗi RPC, 2 nếu tham số CLI sai.
-
+Load giới hạn 1–50 yêu cầu/1–8 worker. Danh sách token/payload được xuất ra stderr **trước RPC**. stdout là mảng kết quả đủ từng yêu cầu, kể cả khi có lỗi. Lưu stderr như ví dụ để tra cứu/retry riêng. Mã thoát là 0 nếu không có lỗi RPC (ABORTED là quyết định hợp lệ), 1 nếu có lỗi RPC, 2 nếu tham số CLI sai.
 
 Mặc định RPC dùng JSON qua HTTP POST trên loopback. Khi đổi cổng, `--base-port` đặt Coordinator, Airline và Hotel dùng +1 và +2. Dashboard truyền URL tương ứng cho hai RM. Nếu chạy `server.py participant` riêng, truyền `--coordinator http://127.0.0.1:8000` với đúng cổng cụm. `--enable-chaos` cho phép đặt lỗi một lần.
 
-[Đặc tả API](docs/DASHBOARD_SPEC.md) · [Kiểm thử Chrome](tests/browser_check.py) · [Quy trình nhóm](docs/GITHUB_WORKFLOW.md)
+[Đặc tả API](docs/DASHBOARD_SPEC.md) · [Kiểm thử Chrome](tests/browser_check.py)
+
+**Đối chiếu báo cáo.** Lệnh `python demo_sv2.py` được thay bằng `python demo_team.py --participant-only`. Các hàm kiểm tra trong `demo_checks.py` đã gộp vào [demo nhóm](demo_team.py). `common.py` chuyển vào [shared](travel2pc/shared/), `dashboard_api.py` chuyển vào [dashboard](travel2pc/dashboard/). Dùng bảng phân công trên để tìm các module Coordinator, Participant và vòng đời.
 
 </details>
 
