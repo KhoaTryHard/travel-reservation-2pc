@@ -23,9 +23,9 @@ python -m unittest discover -s tests -v
 ## Checklist
 
 - [ ] PR đúng nhánh đích: công việc → develop; hotfix/phát hành → main; đồng bộ main → develop.
-- [ ] Tên nhánh, commit và tiêu đề PR theo [quy trình GitHub](https://github.com/KhoaTryHard/travel-reservation-2pc/blob/develop/docs/GITHUB_WORKFLOW.md).
+- [ ] Tên nhánh, commit và tiêu đề PR theo [quy trình GitHub](https://github.com/KhoaTryHard/travel-reservation-2pc/blob/develop/.github/GITHUB_WORKFLOW.md).
 - [ ] Chọn squash cho nhánh công việc; merge commit cho develop → main hoặc main → develop.
-- [ ] Nhánh đã cập nhật với nhánh đích; cả bốn job CI đạt.
+- [ ] Nhánh đã cập nhật với nhánh đích; cả năm job CI đạt.
 - [ ] Kết quả kiểm thử/demo được ghi đúng thực tế.
 - [ ] Issue/checklist và liên kết Development đúng phạm vi; phần chưa chạy có owner, bằng chứng còn thiếu và hạn kiểm tra.
 - [ ] Tài liệu và hướng dẫn RPC/schema/cấu hình liên quan đã cập nhật.

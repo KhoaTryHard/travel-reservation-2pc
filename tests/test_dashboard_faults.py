@@ -1,6 +1,7 @@
 """Fault/unknown contract and real crash recovery through the dashboard API."""
 import unittest
 
+from rpc_cluster import RpcCluster
 from test_dashboard_api import URLS, FakeRPC
 
 from travel2pc.dashboard.api import DashboardAPI
@@ -76,13 +77,8 @@ class FaultTests(unittest.TestCase):
 
 class RealRecoveryTests(unittest.TestCase):
     def setUp(self):
-        import test_system
-        self.cluster = test_system.SystemTests('test_success_and_duplicate_end')
-        self.cluster.setUp()
+        self.cluster = RpcCluster(self)
         self.api = DashboardAPI(self.cluster.urls)
-
-    def tearDown(self):
-        self.cluster.tearDown()
 
     def test_crash_before_decision_keeps_prepared_then_aborts(self):
         self._crash_recovery('after_votes', 'ABORTED', 5)

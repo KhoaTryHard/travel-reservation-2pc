@@ -7,3 +7,17 @@ browser_evidence/
 output/
 data-demo*/
 logs-demo*/
+
+.ruff_cache/
+.pytest_cache/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+*.log
+load-requests.json
+*.zip
+*.docx
+*.pdf
+*.pptx
+.env

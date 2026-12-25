@@ -4,6 +4,7 @@ import threading
 import time
 import unittest
 
+from rpc_cluster import RpcCluster
 from test_dashboard_api import URLS, FakeRPC
 
 from travel2pc.dashboard.api import DashboardAPI
@@ -120,9 +121,7 @@ class RealHTTPLoadTests(unittest.TestCase):
         from urllib.error import HTTPError
         from urllib.request import Request, urlopen
 
-        import test_system
-        cluster = test_system.SystemTests('test_success_and_duplicate_end')
-        cluster.setUp()
+        cluster = RpcCluster(self)
         server = None
         try:
             api = DashboardAPI(cluster.urls)
@@ -164,7 +163,6 @@ class RealHTTPLoadTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
                 worker.join(timeout=3)
-            cluster.tearDown()
 
 
 if __name__ == '__main__':
