@@ -4,7 +4,7 @@ import threading
 import time
 import unittest
 from http.client import HTTPConnection
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from test_dashboard_api import URLS, FakeRPC
 
@@ -69,7 +69,12 @@ class HTTPBoundaryTests(unittest.TestCase):
                           ('Content-Length', str(len(body)))] if framing is None else framing
                 for key, value in fields:
                     connection.putheader(key, value)
-            connection.endheaders(body if method == 'POST' else None)
+            # Send headers and body together. Otherwise Windows may reset the
+            # connection when a rejected header races a second client write.
+            request_bytes = bytearray()
+            with patch.object(connection, 'send', request_bytes.extend):
+                connection.endheaders(body if method == 'POST' else None)
+            connection.send(request_bytes)
             response = connection.getresponse()
             return response.status, json.loads(response.read())
         finally:
