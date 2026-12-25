@@ -307,7 +307,18 @@ function resultSummary(req, live) {
   if (src.state === 'ABORTED') return src.complete ? { text: 'ABORTED — đã phát quyết định tới cả hai bên (ACK 2/2).', cls: 'bad' } : { text: `Đã quyết định ABORT, đang chờ xác nhận (ACK ${acks}/2).`, cls: 'warn' };
   return { text: `Coordinator đang ghi trạng thái ${src.state} — chưa phải quyết định cuối.`, cls: 'warn' };
 }
+/* Coordinator đã ghi quyết định cuối cho đúng token/payload đang chờ → đóng yêu cầu, mở lại biểu mẫu. */
+function settleFromCoordinator() {
+  const req = S.req;
+  if (S.inflight || effStatus(req) !== 'unknown' || !nodeFresh(node('coordinator'))) return;
+  const t = liveRecord(req);
+  if (!t || !decided(t) || !t.payload || t.payload.airline !== req.airline || t.payload.hotel !== req.hotel) return;
+  saveReq({ ...req, status: 'done', tx: t.tx, state: t.state, ack: t.ack, complete: t.complete });
+  S.draftToken = newToken(); S.formMode = null;
+  setBk(`Coordinator ghi quyết định cuối: ${t.state}.`, t.state === 'COMMITTED' ? 'ok' : 'bad');
+}
 function renderBooking() {
+  settleFromCoordinator();
   const req = S.req, st = effStatus(req), unresolved = st === 'unknown' || st === 'sending';
   const mode = unresolved ? 'locked' : 'free';
   const tokenEl = $('#bk-token'), airEl = $('#bk-airline'), hotelEl = $('#bk-hotel');
@@ -481,6 +492,12 @@ function inventoryNow(name) {
   const it = n.snapshot.inventory.find((x) => x.resource === 'DEFAULT');
   return it ? it.available : null;
 }
+/* Số giao dịch đã commit đủ ACK lúc bắt đầu tải; null nếu chưa đọc mới được hoặc còn commit chờ ACK. */
+function committedBaseline() {
+  if (!nodeFresh(node('coordinator'))) return null;
+  const commits = coordTxs().filter((t) => t.state === 'COMMITTED');
+  return commits.every((t) => t.complete) ? commits.length : null;
+}
 async function onLoad(ev) {
   ev.preventDefault();
   if (S.loadStarting || (S.loadRun && S.loadRun.state === 'running')) return;
@@ -489,7 +506,7 @@ async function onLoad(ev) {
     S.loadMsg = { text: 'Số booking phải là số nguyên 1–50 và số worker 1–8.', cls: 'bad' }; render(); return;
   }
   S.loadStarting = true;
-  const before = { airline: inventoryNow('airline'), hotel: inventoryNow('hotel') };
+  const before = { airline: inventoryNow('airline'), hotel: inventoryNow('hotel'), done: committedBaseline() };
   S.loadMsg = { text: 'Đang tạo đợt tải…', cls: '' }; render();
   try {
     const r = await post('/api/load', { count, workers }, 8000);
@@ -519,6 +536,7 @@ async function watchLoad() {
 }
 function reconcile(run) {
   if (!run.before || run.before.airline == null || run.before.hotel == null) return { text: 'Không đối chiếu tồn: lúc bắt đầu chưa đọc mới được tồn của cả hai RM.', cls: 'muted' };
+  if (run.before.done == null) return { text: 'Không đối chiếu tồn: lúc bắt đầu còn giao dịch chờ ACK hoặc chưa đọc được Coordinator.', cls: 'muted' };
   const co = node('coordinator');
   if (!nodeFresh(co)) return { text: 'Chưa đối chiếu: chưa đọc mới được Coordinator.', cls: 'warn' };
   const prefix = `load:${run.run_id}:`;
@@ -528,11 +546,16 @@ function reconcile(run) {
   const unknown = run.results.filter((r) => loadKind(r) === 'UNKNOWN' && !byToken.has(r.token)).length;
   if (open || waiting || unknown) return { text: `Chưa đối chiếu được: ${open} chưa quyết định, ${waiting} chờ ACK, ${unknown} chưa xác định.`, cls: 'warn' };
   const committed = txs.filter((t) => t.state === 'COMMITTED').length;
+  // Tồn hiện tại phải tính cả commit đặt ngoài đợt tải (đặt tay trong hoặc sau khi tải).
+  const commits = co.snapshot.transactions.filter((t) => t.state === 'COMMITTED');
+  if (commits.some((t) => !t.complete)) return { text: 'Chưa đối chiếu được: còn giao dịch ngoài đợt tải đang chờ ACK.', cls: 'warn' };
+  const total = commits.length - run.before.done, other = total - committed;
+  const note = other > 0 ? ` và ${other} commit ngoài đợt tải` : '';
   const a = inventoryNow('airline'), hh = inventoryNow('hotel');
   if (a == null || hh == null) return { text: 'Chưa đối chiếu: chưa đọc mới được tồn của RM.', cls: 'warn' };
-  const ok = a === run.before.airline - committed && hh === run.before.hotel - committed;
-  return ok ? { text: `Khớp: ${committed} commit, tồn Airline ${run.before.airline}→${a}, Hotel ${run.before.hotel}→${hh}.`, cls: 'ok' }
-            : { text: `Chưa khớp: ${committed} commit nhưng tồn Airline ${run.before.airline}→${a}, Hotel ${run.before.hotel}→${hh}. Đợi đọc lại rồi kiểm tra.`, cls: 'bad' };
+  const ok = a === run.before.airline - total && hh === run.before.hotel - total;
+  return ok ? { text: `Khớp: ${committed} commit${note}, tồn Airline ${run.before.airline}→${a}, Hotel ${run.before.hotel}→${hh}.`, cls: 'ok' }
+            : { text: `Chưa khớp: ${committed} commit${note} nhưng tồn Airline ${run.before.airline}→${a}, Hotel ${run.before.hotel}→${hh}. Đợi đọc lại rồi kiểm tra.`, cls: 'bad' };
 }
 function renderLoad() {
   const run = S.loadRun, running = !!run && run.state === 'running';
