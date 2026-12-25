@@ -332,6 +332,10 @@ def main() -> int:
                 wait_text('#bk-status', 'Chưa xác định kết quả')
                 wait_svc('coordinator', 'Bị lỗi')
                 svc_click('coordinator', 'restart'); wait_svc('coordinator', 'Đang chạy')
+                # Coordinator đọc được quyết định cuối: biểu mẫu phải tự mở khóa, không còn “Chưa xác định”.
+                page.wait_for_selector('#bk-submit:enabled')
+                assert not page.locator('#bk-lock').is_visible(), 'còn khóa dù đã có quyết định'
+                assert 'Chưa xác định' not in page.inner_text('#bk-status')
                 page.click('#bk-retry'); wait_result('COMMITTED')
                 wait_avail('airline', 3); wait_avail('hotel', 3)
                 wait_result('COMMITTED — đủ ACK')
@@ -463,6 +467,34 @@ def main() -> int:
                 assert width[0] <= width[1] + 1, f'tràn ngang ở 800px: {width}'
                 return 'một cột, không tràn ngang ở 800px'
             rep.step('A17b', 'Bố cục co một cột ở màn hình nhỏ', a17_layout_narrow)
+
+            def a20_load_then_book():
+                nonlocal dash
+                stop_dashboard(dash)
+                for f in data_dir.glob('*.db*'):
+                    f.unlink()
+                dash = launch_dashboard()
+                deadline = time.monotonic() + 40
+                while time.monotonic() < deadline:
+                    try:
+                        nodes = fetch_json(url + 'api/overview')['nodes']
+                        if all(n['lifecycle']['state'] == 'running' and not n['stale'] for n in nodes.values()):
+                            break
+                    except Exception:
+                        pass
+                    time.sleep(.2)
+                else:
+                    raise AssertionError('dashboard restart không sẵn sàng')
+                page.evaluate('() => localStorage.clear()'); page.reload()
+                wait_avail('airline', 5); wait_avail('hotel', 5)
+                page.fill('#ld-count', '2'); page.fill('#ld-workers', '1'); page.click('#ld-submit')
+                wait_text('#ld-summary', 'Khớp', 40000)
+                book(); wait_avail('airline', 2); wait_avail('hotel', 2)
+                wait_text('#ld-summary', '1 commit ngoài đợt tải')
+                assert 'Chưa khớp' not in page.inner_text('#ld-summary')
+                page.reload(); wait_text('#ld-summary', '1 commit ngoài đợt tải')
+                return 'tải 2 rồi đặt thêm 1: đối chiếu vẫn “Khớp”, kể cả sau reload'
+            rep.step('A20', 'Đặt thêm sau đợt tải không làm đối chiếu báo sai', a20_load_then_book)
 
             def js_errors():
                 assert not page_errors, f'lỗi JS: {page_errors[:2]}'
