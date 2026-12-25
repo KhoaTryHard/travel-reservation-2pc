@@ -7,6 +7,7 @@ import threading
 import time
 import unittest
 import venv
+from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
@@ -25,10 +26,15 @@ from travel2pc.shared.contracts import ApiError, LifecycleError
 from travel2pc.shared.rpc import RpcError, rpc
 
 
-def free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        return sock.getsockname()[1]
+def service_ports() -> dict[str, int]:
+    # Keep earlier sockets bound so the OS cannot reuse a port within this set.
+    with ExitStack() as stack:
+        ports = {}
+        for name in NAMES:
+            sock = stack.enter_context(socket.socket())
+            sock.bind(('127.0.0.1', 0))
+            ports[name] = sock.getsockname()[1]
+        return ports
 
 
 def wait_until(predicate, timeout=10.0):
@@ -44,7 +50,7 @@ class LifecycleTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.ports = {name: free_port() for name in NAMES}
+        self.ports = service_ports()
         self.manager = ProcessManager(root=ROOT, data_dir=Path(self.tmp.name) / 'data',
                                       log_dir=Path(self.tmp.name) / 'logs', ports=self.ports)
         self.addCleanup(self.manager.close_all)         # no child may outlive a test
