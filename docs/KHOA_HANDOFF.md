@@ -1,5 +1,7 @@
 # Bàn giao phần của Khoa — API và kiểm soát tích hợp
 
+> Bản module hiện tại · [Sơ đồ 2PC](ARCHITECTURE.md) · [Phân vai và hỏi đáp](DEMO_SCRIPT.md) · [Đối chiếu đường dẫn](../README.md#module). Các mốc bàn giao bên dưới ghi nhận từng phiên bản.
+
 ## Cập nhật phiên hoàn thiện 21/12/2026
 
 Coordinator giữ nguyên state machine đã kiểm chứng: quyết định bền vững trước pha 2, không đảo quyết định, replay tới đủ ACK. Dashboard đã tích hợp UI và manager; overview bổ sung `url` từng node lấy từ cấu hình. CLI bắt buộc token cho book/begin, lỗi có payload/tx; load giữ đủ kết quả. Tài liệu hiện tại và kết quả nghiệm thu nằm trong [ACCEPTANCE.md](ACCEPTANCE.md), [README](../README.md), [báo cáo Word](Bao_cao_HTPT_2PC_Ke_hoach_14_ngay.docx). Các trạng thái PR/CI và việc chưa làm trong phần lịch sử dưới đây phản ánh ngày lập bản bàn giao, không phải trạng thái hiện tại.
@@ -76,8 +78,8 @@ trong khi booking token/payload phải giữ nguyên để retry.
    đúng quyết định. Mất phản hồi được thử lại bởi `recover()` mỗi 0,5 giây. ACK là lần
    ghi bền riêng sau RPC, không gộp thành một transaction toàn cục với các DB RM.
 
-Nguồn: [coordinator.py](../coordinator.py), [participant.py](../participant.py),
-[dashboard_api.py](../dashboard_api.py). Mutex của Coordinator tuần tự hóa end/abort/recovery;
+Nguồn: [coordinator/service.py](../travel2pc/coordinator/service.py), [resources/participant.py](../travel2pc/resources/participant.py),
+[dashboard/api.py](../travel2pc/dashboard/api.py). Mutex của Coordinator tuần tự hóa end/abort/recovery;
 API load có nhiều worker nhưng không hứa throughput tăng tuyến tính với số worker.
 
 ### Dữ liệu bền vững và ranh giới atomic
@@ -90,7 +92,7 @@ API load có nhiều worker nhưng không hứa throughput tăng tuyến tính v
 | Participant / locks | resource khóa chính, tx UNIQUE | Cùng transaction với PREPARED; xóa cùng transaction quyết định cuối |
 | Mỗi DB / events | seq cục bộ tăng dần; tx/state/at | Cùng local transaction khi ghi thay đổi trạng thái; không phải thứ tự toàn cục |
 
-[common.db()](../common.py) dùng `BEGIN IMMEDIATE`, SQLite WAL và synchronous=FULL,
+[database.db()](../travel2pc/shared/database.py) dùng `BEGIN IMMEDIATE`, SQLite WAL và synchronous=FULL,
 commit khi khối thành công, rollback khi lỗi. Khi RM COMMIT, việc trừ tồn, đổi reservation,
 xóa khóa và ghi event là một local transaction. Retry commit thấy trạng thái COMMITTED
 và trả lại kết quả mà không trừ lần nữa; quyết định cuối đối nghịch bị từ chối.

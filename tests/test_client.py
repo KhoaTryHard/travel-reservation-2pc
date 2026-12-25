@@ -7,23 +7,26 @@ import sys
 import unittest
 from unittest.mock import patch
 
-import client
-from common import RpcError
 import test_system
+
+import client
+from travel2pc.shared.rpc import RpcError
 
 
 class ClientTests(unittest.TestCase):
     def test_missing_token_and_invalid_load_never_send_rpc(self):
         for args in (['book'], ['begin'], ['book', '--token', ''],
                      ['load', '--count', '0'], ['load', '--workers', '9']):
-            with self.subTest(args=args), patch('client.rpc') as call:
+            with self.subTest(args=args), patch('travel2pc.client.cli.rpc') as call, \
+                    patch('travel2pc.client.booking.rpc') as booking_rpc:
                 with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
                     client.main(args)
                 self.assertEqual(caught.exception.code, 2)
                 call.assert_not_called()
+                booking_rpc.assert_not_called()
 
     def test_lost_begin_response_keeps_retry_payload(self):
-        with patch('client.rpc', side_effect=RpcError('lost begin reply')):
+        with patch('travel2pc.client.booking.rpc', side_effect=RpcError('lost begin reply')):
             result = client.book('http://local', 'keep-token', 'FLIGHT', 'ROOM')
         self.assertEqual(result['token'], 'keep-token')
         self.assertEqual(result['payload'], {'airline': 'FLIGHT', 'hotel': 'ROOM'})
@@ -40,7 +43,7 @@ class ClientTests(unittest.TestCase):
             if data['tx'] == manifest[0]['token']:
                 raise RpcError('lost commit ACK')
             return {'tx': data['tx'], 'state': 'COMMITTED'}
-        with patch('client.rpc', side_effect=transport), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        with patch('travel2pc.client.booking.rpc', side_effect=transport), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = client.main(['load', '--count', '3', '--workers', '2'])
         rows = json.loads(out.getvalue())
         self.assertEqual(code, 1)

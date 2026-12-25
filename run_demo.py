@@ -1,14 +1,22 @@
-"""Start all three independent processes. Ctrl+C stops; databases persist."""
-import subprocess,sys,time
-from pathlib import Path
-root=Path(__file__).resolve().parent
-processes=[]
-try:
-    for role,port,name in [('participant',8001,'airline'),('participant',8002,'hotel'),('coordinator',8000,'coordinator')]:
-        processes.append(subprocess.Popen([sys.executable,'server.py',role,'--port',str(port),'--db',f'data/{name}.db','--enable-chaos'],cwd=root))
-    print('Ready URLs: 8000 coordinator, 8001 airline, 8002 hotel. Ctrl+C to stop.',flush=True)
-    while all(p.poll() is None for p in processes): time.sleep(.5)
-finally:
-    for p in processes:
-        if p.poll() is None: p.terminate()
-    for p in processes: p.wait()
+"""Cụm RPC cho CLI. Dùng run_dashboard.py để quan sát và restart từng node."""
+
+import time
+
+from travel2pc.lifecycle.manager import ProcessManager
+from travel2pc.shared.config import START_ORDER
+
+
+def main() -> None:
+    with ProcessManager() as manager:
+        for name in START_ORDER:
+            manager.control(name, 'start')
+            print(name, manager.urls[name], flush=True)
+        try:
+            while all(node['state'] == 'running' for node in manager.snapshot().values()):
+                time.sleep(0.5)
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == '__main__':
+    main()

@@ -1,22 +1,62 @@
-# HTPT — Đặt chuyến du lịch với Two-Phase Commit
+# Track B · Đặt vé máy bay và phòng khách sạn bằng 2PC
 
-Bản học thuật Track B: mỗi giao dịch đặt một chỗ máy bay và một phòng khách sạn. Coordinator và hai Resource Manager chạy trong ba tiến trình, có ba SQLite DB riêng. Dashboard tiếng Việt điều khiển và quan sát hệ thống qua RPC thật. Runtime dùng Python 3.10+ và thư viện chuẩn.
+Mỗi yêu cầu đặt một vé Airline và một phòng Hotel. TP Monitor điều phối để cả hai cùng xác nhận hoặc cùng hủy. Hai RM có DB riêng. DB thứ ba lưu quyết định và ACK của Coordinator.
 
-## Chạy dashboard
+## Chạy lab
 
-```powershell
-python run_dashboard.py
-```
-
-Mở http://127.0.0.1:8080. Dashboard tự chạy Airline, Hotel, Coordinator; Ctrl+C dừng các child sở hữu và giữ DB. Nếu dùng Python Launcher, thay `python` bằng `py -3`.
+Cần Python 3.10 trở lên. Trong thư mục gốc, chạy một lệnh rồi mở [dashboard](http://127.0.0.1:8080).
 
 ```powershell
-python run_dashboard.py --port 18080 --base-port 18200 --data-dir data-demo --log-dir logs-demo
+py -3.12 run_dashboard.py
 ```
 
-`--base-port` đặt cổng Coordinator; Airline và Hotel dùng +1/+2. `--no-autostart` mở web trước rồi khởi động từng node. Cổng bận trả lỗi, không dừng chương trình ngoài. Không chạy `run_demo.py` cùng cụm; script cũ này dừng toàn bộ cụm khi một child chết.
+Có thể thay `py -3.12` bằng `python`. Ba node tự khởi động trên cổng 8000–8002. Dashboard dùng cổng 8080. Ctrl+C dừng các tiến trình do dashboard tạo và giữ DB. Không chạy thêm `run_demo.py` trên cùng cổng.
 
-## CLI và retry an toàn
+**Thử ngay trên DB mới.** Chọn **Mã mới**, để hai ô DEFAULT rồi **Đặt combo**. Mở giao dịch và kiểm tra COMMITTED, ACK 2/2, tồn 5/5 → 4/4. **Gửi lại** phải giữ nguyên mã giao dịch và tồn. Chọn **Mã mới**, đổi Hotel thành MISSING để kiểm tra ABORTED và không còn khóa.
+
+[Diễn tập 14 phút và 15 câu hỏi](docs/DEMO_SCRIPT.md) · [Sơ đồ hệ thống và năm luồng 2PC](docs/ARCHITECTURE.md)
+
+<a id="module"></a>
+## Đối chiếu yêu cầu với mã nguồn
+
+| Phụ trách | Yêu cầu Track B | Mở khi trình bày |
+|---|---|---|
+| Nguyễn Đăng Khoa · SV1 | TP Monitor, BEGIN / END / ABORT_TRANSACTION, hai pha, ghi quyết định và phát lại | [Coordinator](travel2pc/coordinator/service.py) · [Recovery](travel2pc/coordinator/recovery.py) · [SQLite WAL](travel2pc/shared/database.py) |
+| Trần Lê Quang Hữu · SV2 | Airline và Hotel, khóa độc quyền, ghi tạm, rollback và hỏi quyết định sau crash | [Participant](travel2pc/resources/participant.py) · [Inventory](travel2pc/resources/inventory.py) · [Vòng đời](travel2pc/lifecycle/manager.py) |
+| Dương Quốc Khánh · SV3 | RPC client, đặt đồng thời, retry cùng token và mô phỏng lỗi | [CLI](travel2pc/client/cli.py) · [Booking](travel2pc/client/booking.py) · [Chaos](travel2pc/chaos/faults.py) · [Web](web/js/) |
+
+Trong báo cáo cũ, `coordinator.py`, `participant.py` và `lifecycle.py` tương ứng với các liên kết Coordinator, Participant và Vòng đời ở trên. `common.py` chuyển vào [shared](travel2pc/shared/), `dashboard_api.py` chuyển vào [dashboard](travel2pc/dashboard/).
+
+## Đọc một giao dịch
+
+1. **BEGIN_TRANSACTION** — `begin` ghi ACTIVE và trả tx. Cùng token và payload trả cùng tx. Đổi payload với token cũ bị từ chối.
+2. **END_TRANSACTION, pha 1** — `end` ghi PREPARING (START_2PC), gửi `prepare` (VOTE_REQUEST) cho cả hai RM. RM ghi PREPARED và khóa trước khi trả YES (VOTE_COMMIT). Hết chỗ, thiếu tài nguyên hoặc xung đột khóa dẫn đến NO (VOTE_ABORT).
+3. **Pha 2** — chỉ hai YES mới dẫn đến GLOBAL_COMMIT. NO hoặc timeout dẫn đến GLOBAL_ABORT. Coordinator ghi quyết định bền vững trước khi gửi `commit` hoặc `abort`. Mỗi RM cập nhật trạng thái, nhả khóa và chỉ trừ tồn khi commit. ACK 2/2 xác nhận cả hai đã hoàn tất.
+4. **ABORT_TRANSACTION** — gọi `abort` trên Coordinator để hủy giao dịch chưa có quyết định. Lệnh lặp không đảo ngược quyết định cuối.
+
+SQLite dùng WAL và `synchronous=FULL` trên từng node. `events` ghi lịch sử logic. Khi khởi động lại, Coordinator hủy ACTIVE/PREPARING và phát lại quyết định còn thiếu ACK. RM còn PREPARED hỏi `status` của Coordinator, giữ khóa khi chưa có câu trả lời cuối. Hai đường phục hồi dùng chung thao tác idempotent.
+
+## Demo và kiểm thử
+
+```powershell
+py -3.12 demo_team.py --base-port 19300 --port 19380
+py -3.12 -m unittest discover -s tests -v
+```
+
+Demo dùng DB tạm và cổng riêng, kiểm tra đặt chỗ, retry, restart, crash Hotel, timeout và tải đồng thời. Bộ [test hệ thống](tests/test_system.py) kiểm chứng thêm các mốc sập Coordinator. [Test phục hồi RM](tests/test_rm_recovery.py) kiểm tra cả trường hợp Coordinator chỉ trả lời `status`.
+
+<details>
+<summary>CLI, cấu hình và tài liệu kỹ thuật</summary>
+
+Để thử riêng ba primitive, mở PowerShell thứ hai khi dashboard đang chạy. Thay `abort` bằng `end` với token mới nếu muốn hoàn tất giao dịch.
+
+```powershell
+$tx = (py -3.12 client.py begin --token "lab-$([guid]::NewGuid())" | ConvertFrom-Json).tx
+py -3.12 client.py abort --tx $tx
+py -3.12 client.py status --tx $tx
+```
+
+### CLI và retry an toàn
 
 ```powershell
 python client.py book --token booking-001
@@ -31,81 +71,15 @@ python client.py snapshot --url http://127.0.0.1:8001
 
 Load giới hạn 1–50 yêu cầu/1–8 worker. Danh sách token/payload được xuất ra stderr **trước RPC**; stdout là mảng kết quả đủ từng yêu cầu, kể cả khi có lỗi. Lưu stderr như ví dụ để tra cứu/retry riêng. Exit code: 0 nếu không có lỗi RPC (ABORTED là quyết định hợp lệ), 1 nếu có lỗi RPC, 2 nếu tham số CLI sai.
 
-## Demo có kiểm chứng
 
-```powershell
-python demo_sv2.py
-python demo_team.py
-```
+Mặc định RPC dùng JSON qua HTTP POST trên loopback. Khi đổi cổng, `--base-port` đặt Coordinator, Airline và Hotel dùng +1 và +2. Dashboard truyền URL tương ứng cho hai RM. Nếu chạy `server.py participant` riêng, truyền `--coordinator http://127.0.0.1:8000` với đúng cổng cụm. `--enable-chaos` cho phép đặt lỗi một lần.
 
-Hai demo mặc định dùng DB/log tạm sạch, tự dọn các child; không sửa `data/` của dashboard. Chạy khi cổng 8000–8002/8080 trống, hoặc truyền `--base-port 19200 --port 19280`. `--data-dir` tùy chọn giữ DB để đối chiếu. Script chỉ in PASS sau khi kiểm tra tx, ACK, tồn/khóa; lỗi trả exit code khác 0.
+[Đặc tả API](docs/DASHBOARD_SPEC.md) · [Kiểm thử Chrome](tests/browser_check.py) · [Quy trình nhóm](docs/GITHUB_WORKFLOW.md)
 
-## Kịch bản bảo vệ trên web
+</details>
 
-1. DB mới có tồn 5/5. Đặt combo: COMMITTED, ACK 2/2, tồn 4/4.
-2. Reload và Gửi lại: cùng tx, tồn giữ 4/4.
-3. Hotel MISSING với token mới: ABORTED, tồn không giảm, khóa được giải phóng.
-4. Coordinator `after_votes`/crash: client chưa xác định, hai RM giữ PREPARED. Restart cùng DB: ABORTED.
-5. Coordinator `after_decision`/crash: restart phát lại COMMIT, đủ ACK, trừ tồn đúng một lần.
-6. Hotel `after_prepare`/crash hoặc `after_commit`/crash: restart cùng DB để hoàn tất abort hoặc nhận lại ACK.
-7. Hotel `before_prepare`/delay 3 giây: RPC timeout 2 giây; tombstone ABORTED chặn prepare đến muộn.
-8. Load 10/4: số commit không vượt tồn; tồn giảm khớp số giao dịch commit.
+## Giới hạn và nguồn môn học
 
-Không reset/xóa DB giữa crash và recovery. Trước buổi demo sạch, dừng dịch vụ và dùng `--data-dir` mới hoặc lưu trữ thư mục cũ.
+Client gửi đồng thời, Coordinator tuần tự hóa end, abort và recovery bằng mutex. 2PC có thể bị chặn khi Coordinator mất liên lạc. Các snapshot được đọc riêng ở từng node. Lab giả định đĩa còn nguyên, ba tiến trình chạy trên cùng máy và kết nối sẽ phục hồi. Không mô phỏng thanh toán ngân hàng.
 
-## Hợp đồng RPC và API
-
-RPC nghiệp vụ là JSON-over-HTTP: POST `/action`, HTTP 200 với kết quả hoặc `{"error":"..."}`. Đây không phải JSON-RPC 2.0 hoặc REST đầy đủ. Hàm `rpc()` kiểm tra lỗi trong body.
-
-| Nơi nhận | Action | Đầu vào |
-|---|---|---|
-| Coordinator | begin | token, airline, hotel |
-| Coordinator | end / abort / status | tx |
-| Participant | prepare | tx, resource |
-| Participant | commit / abort / status | tx |
-| Cả hai | health / snapshot | {} |
-| Cả hai | fault | point, mode, seconds; cần `--enable-chaos` |
-
-`begin/end/abort` tương ứng BEGIN_TRANSACTION/END_TRANSACTION/ABORT_TRANSACTION. `prepare` là VOTE_REQUEST; vote true/false là VOTE_COMMIT/VOTE_ABORT; `commit/abort` là GLOBAL_COMMIT/GLOBAL_ABORT.
-
-API dashboard có GET `/api/session`, `/api/overview`, `/api/transactions/{tx}`, `/api/load/{run_id}`; POST `/api/bookings`, `/api/faults`, `/api/load`, `/api/services/{name}/{action}`. POST cần `X-Session-Token` lấy từ session. Overview trả `url` cấu hình thật của từng node. Xem [đặc tả](docs/DASHBOARD_SPEC.md).
-
-`run_dashboard_api.py` chỉ chạy API với các RPC server đã khởi động riêng; không sở hữu chúng. `run_dashboard.py` là entry chính có đầy đủ UI/lifecycle.
-
-## Tính đúng đắn và giới hạn
-
-- Coordinator ghi quyết định bằng local transaction trước khi gửi pha 2. Quyết định cuối không bị đổi ngược.
-- RM ghi PREPARED, reservation và khóa cùng local transaction trước vote YES; COMMIT trừ tồn, đổi trạng thái và giải phóng khóa nguyên tử; replay không trừ thêm.
-- ABORT tạo tombstone kể cả chưa thấy PREPARE. PREPARED không tự hết hạn.
-- SQLite WAL với `synchronous=FULL` đảm nhiệm nhật ký vật lý; `events` là nhật ký logic. Mỗi thay đổi trạng thái/ACK dùng local transaction, không phải một transaction SQLite chung cho toàn bộ giao dịch phân tán.
-- `state=COMMITTED` là quyết định bền vững; `complete=true` xác nhận đủ hai ACK. Snapshot các node không phải distributed snapshot nhất quán.
-- Recovery coordinator chạy mỗi 0,5 giây, phát lại cho bên thiếu ACK. RM restart giữ khóa và chờ replay; chưa có participant-query/peer termination.
-- Client gửi đồng thời, nhưng coordinator tuần tự hóa end/abort/recovery bằng mutex. Khóa độc quyền theo resource từ chối ngay khi xung đột.
-- Ba tiến trình trên một máy, loopback; một coordinator, không HA. Giả định crash/recovery, đĩa không mất/hỏng và cuối cùng liên lạc lại được. Không có lịch bay, ngày ở hoặc thanh toán ngân hàng; chống trùng được minh họa bằng đặt chỗ/trừ tồn.
-- Trên Windows, lifecycle dùng Python executable thực cùng phiên bản với interpreter đã chọn để quản lý đúng PID, tránh venv launcher. Runtime server không cần package ngoài.
-
-## Kiểm thử và đóng gói
-
-```powershell
-python -m unittest discover -s tests -v
-python -m pip install -r requirements-test.txt
-python tests/browser_check.py --browser chrome --out browser_evidence/chrome
-python tests/browser_check.py --browser msedge --out browser_evidence/edge
-python tools/package_release.py --verify
-```
-
-Browser test cần Playwright; runtime ứng dụng không cần. CI chạy Ubuntu/Windows, Python 3.10/3.13 và Chromium. [Hồ sơ nghiệm thu](docs/ACCEPTANCE.md) liên kết log/ảnh của phiên bản được kiểm chứng. ZIP nằm trong `output/`, lấy từ commit hiện tại, không chứa DB/log demo hoặc PDF bài giảng chưa tracked.
-
-## Phân công và tài liệu
-
-| Vai trò | Module | Hồ sơ |
-|---|---|---|
-| SV1 — Nguyễn Đăng Khoa | Coordinator/API, tích hợp, báo cáo | [Khoa](docs/KHOA_HANDOFF.md) |
-| SV2 — Trần Lê Quang Hữu | RM, persistence, lifecycle | [Hữu](docs/HUU_HANDOFF.md) |
-| SV3 — Dương Quốc Khánh | CLI, dashboard, chaos/demo, browser | [Khánh](docs/KHANH_HANDOFF.md) |
-
-[Kế hoạch W01–W11](docs/plan.md), [quy trình GitHub](docs/GITHUB_WORKFLOW.md), [báo cáo Word](docs/Bao_cao_HTPT_2PC_Ke_hoach_14_ngay.docx).
-
-## Nguồn môn học
-
-Đề Track B là chuẩn phạm vi: hai RM Airline/Hotel. Lect01 trang PDF 12: TP Monitor; Lect05 trang 4–7, 14, 29–33: ACID, primitives, khóa, WAL, 2PC/recovery; Lect11 trang 16, 20, 24, 42: giao dịch qua dịch vụ và idempotency. Giáo trình Tanenbaum & Van Steen, *Distributed Systems: Principles and Paradigms*, 2nd ed., §1.3.2 và §8.5.1. Lab ba participant trong Lect05 hoặc lab REST/OpenAPI/JWT trong Lect11 là bài riêng, không tự động mở rộng đề B.
+Lecture 01 trang 12 (TP Monitor), Lecture 05 trang 4–7, 14, 29–33 (WAL, khóa, 2PC và phục hồi), Lecture 11 trang 20, 42 (idempotency). Tanenbaum & Van Steen, *Distributed Systems: Principles and Paradigms*, ấn bản 2, mục 1.3.2 và mục 8.5.

@@ -1,31 +1,30 @@
 """Lifecycle tests with REAL child processes (W06/W07): temp DB/log dirs and free ports."""
+import os
 import socket
 import sys
 import tempfile
 import threading
 import time
 import unittest
-import os
 import venv
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from common import RpcError, rpc
-from dashboard_api import ApiError, DashboardAPI, LifecycleError, create_http_server
-from http.client import HTTPConnection
-from lifecycle import NAMES, ProcessManager
-from participant import Participant
 import json
+from http.client import HTTPConnection
 
+from service_ports import service_ports
 
-def free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        return sock.getsockname()[1]
+from travel2pc.dashboard.api import DashboardAPI
+from travel2pc.dashboard.http_server import create_http_server
+from travel2pc.lifecycle.manager import NAMES, ProcessManager
+from travel2pc.resources.participant import Participant
+from travel2pc.shared.contracts import ApiError, LifecycleError
+from travel2pc.shared.rpc import RpcError, rpc
 
 
 def wait_until(predicate, timeout=10.0):
@@ -41,7 +40,7 @@ class LifecycleTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.ports = {name: free_port() for name in NAMES}
+        self.ports = service_ports()
         self.manager = ProcessManager(root=ROOT, data_dir=Path(self.tmp.name) / 'data',
                                       log_dir=Path(self.tmp.name) / 'logs', ports=self.ports)
         self.addCleanup(self.manager.close_all)         # no child may outlive a test
@@ -405,4 +404,3 @@ class LifecycleTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
-

@@ -1,8 +1,10 @@
 """Fault/unknown contract and real crash recovery through the dashboard API."""
 import unittest
 
-from test_dashboard_api import FakeRPC, URLS
-from dashboard_api import ApiError, DashboardAPI, UpstreamError
+from test_dashboard_api import URLS, FakeRPC
+
+from travel2pc.dashboard.api import DashboardAPI
+from travel2pc.shared.contracts import ApiError, UpstreamError
 
 
 class FaultTests(unittest.TestCase):

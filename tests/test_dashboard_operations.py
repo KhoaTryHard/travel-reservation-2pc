@@ -4,8 +4,11 @@ import threading
 import time
 import unittest
 
-from test_dashboard_api import FakeRPC, URLS
-from dashboard_api import ApiError, DashboardAPI, LifecycleError, create_http_server
+from test_dashboard_api import URLS, FakeRPC
+
+from travel2pc.dashboard.api import DashboardAPI
+from travel2pc.dashboard.http_server import create_http_server
+from travel2pc.shared.contracts import ApiError, LifecycleError
 
 
 class ManagerDouble:
@@ -114,9 +117,10 @@ class OperationTests(unittest.TestCase):
 
 class RealHTTPLoadTests(unittest.TestCase):
     def test_http_booking_fault_load_and_missing_manager(self):
-        import test_system
-        from urllib.request import Request, urlopen
         from urllib.error import HTTPError
+        from urllib.request import Request, urlopen
+
+        import test_system
         cluster = test_system.SystemTests('test_success_and_duplicate_end')
         cluster.setUp()
         server = None

@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from lifecycle import server_python
+from travel2pc.lifecycle.manager import server_python
 
 
 def main():

@@ -1,5 +1,7 @@
 # Bàn giao phần của Hữu (SV2) — Resource Manager, Dữ liệu/Khóa, Lifecycle & Vận hành
 
+> Bản module hiện tại · [Sơ đồ 2PC](ARCHITECTURE.md) · [Phân vai và hỏi đáp](DEMO_SCRIPT.md) · [Đối chiếu đường dẫn](../README.md#module). Các mốc bàn giao bên dưới ghi nhận từng phiên bản.
+
 **Học phần:** Hệ thống Phân tán (INT1405) — Học viện Công nghệ Bưu chính Viễn thông (PTIT)
 **Đề tài (Track B):** Hệ thống Đặt chỗ Du lịch Phân tán với Two-Phase Commit (2PC)
 **Sinh viên 2 (SV2):** **Trần Lê Quang Hữu** (MSSV: `N23DCCN024`, GitHub: `@codebangcontim`, trước đây `@n23dccn024-commits`)
@@ -10,13 +12,13 @@
 
 ## Cập nhật phiên hoàn thiện (21/12/2026 & lượt rà soát 24/12/2026)
 
-- **Lifecycle Windows & Shutdown an toàn ([lifecycle.py](../lifecycle.py)):**
+- **Lifecycle Windows & Shutdown an toàn ([lifecycle/manager.py](../travel2pc/lifecycle/manager.py)):**
   - `server_python()` tự phân giải Python executable thực cùng phiên bản trên Windows, tránh giữ nhầm PID của venv redirector launcher.
   - `stop()` / `restart()` chờ tiến trình con thoát và cổng mạng thực sự được giải phóng; nếu cổng vẫn kẹt sau `stop_timeout` trả `409 port_busy`.
   - `close_all()` đặt cờ `_closing`, ngắt sớm mọi vòng chờ `_start()` đang chạy dở với `503 manager_closed`, từ chối `start` mới sau khi đã đóng, và tổng hợp lỗi dọn dẹp qua `503 cleanup_failed` thay vì bỏ qua.
   - `_log_tail()` chỉ đọc phần log phát sinh sau vị trí `offset` của lần khởi động hiện tại, tránh dòng `WinError 10048` / `Address already in use` cũ trong file log làm nhận diện sai lỗi mới thành `409 port_busy`.
   - `ProcessManager.__init__()` kiểm tra chặt danh sách cổng (nguyên dương `1..65535`, không trùng lặp giữa 3 node).
-- **Kiểm tra đầu vào tại Participant ([participant.py](../participant.py)):**
+- **Kiểm tra đầu vào tại Participant ([resources/participant.py](../travel2pc/resources/participant.py)):**
   - `prepare` kiểm tra chặt `resource` là chuỗi không rỗng độ dài `1..128` (khớp với `coordinator.py` và [docs/DASHBOARD_SPEC.md](DASHBOARD_SPEC.md)), ngăn việc tạo nhầm bản ghi `resource = NULL` (tombstone giả) khi nhận RPC trực tiếp không hợp lệ.
 - **Demo & Kiểm thử:**
   - `demo_sv2.py` mặc định chạy trên thư mục DB/log tạm sạch (`htpt-verified-demo-*`); truyền `--data-dir` nếu cần giữ lại DB. Không dùng script demo để ghi đè DB của Dashboard đang chạy.
@@ -32,7 +34,7 @@ Từ thư mục gốc của kho mã nguồn (`travel-reservation-2pc`):
 python demo_sv2.py
 ```
 
-Kịch bản [demo_sv2.py](../demo_sv2.py) (gọi [demo_checks.py](../demo_checks.py)) tự động khởi chạy 3 tiến trình thật qua [lifecycle.py](../lifecycle.py) trên thư mục DB/log tạm sạch (tránh ảnh hưởng `data/` của Dashboard; dùng `--base-port` nếu cổng `8000–8002` đang bận, hoặc `--data-dir` nếu muốn giữ lại DB):
+Kịch bản [demo_sv2.py](../demo_sv2.py) (gọi [demo_checks.py](../demo_checks.py)) tự động khởi chạy 3 tiến trình thật qua [lifecycle/manager.py](../travel2pc/lifecycle/manager.py) trên thư mục DB/log tạm sạch (tránh ảnh hưởng `data/` của Dashboard; dùng `--base-port` nếu cổng `8000–8002` đang bận, hoặc `--data-dir` nếu muốn giữ lại DB):
 - **Coordinator:** mặc định `127.0.0.1:8000` (`coordinator.db`)
 - **Airline RM:** mặc định `127.0.0.1:8001` (`airline.db`)
 - **Hotel RM:** mặc định `127.0.0.1:8002` (`hotel.db`)
@@ -66,17 +68,17 @@ flowchart TD
     PM -.->|start / stop / restart / poll| Hotel
 ```
 
-- **SV1 (Nguyễn Đăng Khoa — `@KhoaTryHard`):** Coordinator 2PC ([coordinator.py](../coordinator.py)), Dashboard Backend API & HTTP boundary ([dashboard_api.py](../dashboard_api.py), [run_dashboard_api.py](../run_dashboard_api.py)), điều phối tích hợp và báo cáo.
+- **SV1 (Nguyễn Đăng Khoa — `@KhoaTryHard`):** Coordinator 2PC ([coordinator/service.py](../travel2pc/coordinator/service.py)), Dashboard Backend API & HTTP boundary ([dashboard/api.py](../travel2pc/dashboard/api.py), [run_dashboard_api.py](../run_dashboard_api.py)), điều phối tích hợp và báo cáo.
 - **SV2 (Trần Lê Quang Hữu — `@codebangcontim`):**
-  - **Resource Managers ([participant.py](../participant.py), [common.py](../common.py)):** Quản lý dữ liệu SQLite WAL cho `airline` và `hotel`, khóa giao dịch (`locks`), bản ghi tạm ứng (`PREPARED`), idempotent commit/abort, tombstone chống gói tin `PREPARE` đến muộn.
-  - **Process Manager ([lifecycle.py](../lifecycle.py)):** Quản lý vòng đời tiến trình con (`start`, `stop`, `restart`, `snapshot`, `close_all`) theo giao thức `LifecycleManager` trong [docs/DASHBOARD_SPEC.md](DASHBOARD_SPEC.md).
+  - **Resource Managers ([resources/participant.py](../travel2pc/resources/participant.py), [shared/database.py](../travel2pc/shared/database.py)):** Quản lý dữ liệu SQLite WAL cho `airline` và `hotel`, khóa giao dịch (`locks`), bản ghi tạm ứng (`PREPARED`), idempotent commit/abort, tombstone chống gói tin `PREPARE` đến muộn.
+  - **Process Manager ([lifecycle/manager.py](../travel2pc/lifecycle/manager.py)):** Quản lý vòng đời tiến trình con (`start`, `stop`, `restart`, `snapshot`, `close_all`) theo giao thức `LifecycleManager` trong [docs/DASHBOARD_SPEC.md](DASHBOARD_SPEC.md).
 - **SV3 (Dương Quốc Khánh — `@Khanh0338`):** Giao diện Web Dashboard tiếng Việt, CLI/chaos injector, kiểm thử trình duyệt và đóng gói bản demo.
 
 ---
 
 ## 3. Thiết kế Cơ sở Dữ liệu, Khóa Giao dịch & Phục hồi (`W05`, `W07a`, `W08`)
 
-### 3.1. Sơ đồ Cơ sở Dữ liệu SQLite tại Participant ([participant.py](../participant.py))
+### 3.1. Sơ đồ Cơ sở Dữ liệu SQLite tại Participant ([resources/participant.py](../travel2pc/resources/participant.py))
 
 Mỗi Resource Manager (`airline` và `hotel`) sử dụng một tệp SQLite độc lập ở chế độ **WAL (`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;`)** với `BEGIN IMMEDIATE` gồm 4 bảng:
 
@@ -113,7 +115,7 @@ Mỗi Resource Manager (`airline` và `hotel`) sử dụng một tệp SQLite đ
 
 ## 4. Thiết kế ProcessManager & Quy tắc Vận hành An toàn (`W06a`, `W06b`, `W06c`, `W08`)
 
-[lifecycle.py](../lifecycle.py) hiện thực lớp `ProcessManager` tuân thủ đầy đủ giao thức `LifecycleManager` của [dashboard_api.py](../dashboard_api.py):
+[lifecycle/manager.py](../travel2pc/lifecycle/manager.py) hiện thực lớp `ProcessManager` tuân thủ đầy đủ giao thức `LifecycleManager` trong [shared/contracts.py](../travel2pc/shared/contracts.py):
 
 | Thuộc tính / Phương thức | Chi tiết kỹ thuật |
 |---|---|
@@ -166,10 +168,10 @@ Mỗi Resource Manager (`airline` và `hotel`) sử dụng một tệp SQLite đ
 
 | Issue / WBS | Đầu việc | Tệp nguồn & Bài kiểm thử chứng minh |
 |---|---|---|
-| **#12 (`W05`)** | Chốt RM, dữ liệu/khóa và contract lifecycle | [participant.py](../participant.py), [lifecycle.py](../lifecycle.py), Test 18, Mục 3 & 4 của tài liệu này. |
-| **#13 (`W06a`)** | Process manager: start/stop/restart giữ DB | [lifecycle.py](../lifecycle.py) (`_start`, `_stop`, `control`, `server_python`), Test 1, 2, 3, 9, 15 trong [tests/test_lifecycle.py](../tests/test_lifecycle.py). |
-| **#14 (`W06b`)** | Lifecycle lặp, phát hiện crash và log | [lifecycle.py](../lifecycle.py) (`_refresh`, `_control_locks`, `_log_path`, `_log_tail`), Test 1, 7, 8, 9, 12, 16, 17. |
-| **#15 (`W06c`)** | Ownership, cổng bận và cleanup an toàn | [lifecycle.py](../lifecycle.py) (`_port_busy`, `close_all`, `control`), Test 3, 4, 5, 6, 10, 11, 12, 15, 16, 17. |
+| **#12 (`W05`)** | Chốt RM, dữ liệu/khóa và contract lifecycle | [resources/participant.py](../travel2pc/resources/participant.py), [lifecycle/manager.py](../travel2pc/lifecycle/manager.py), Test 18, Mục 3 & 4 của tài liệu này. |
+| **#13 (`W06a`)** | Process manager: start/stop/restart giữ DB | [lifecycle/manager.py](../travel2pc/lifecycle/manager.py) (`_start`, `_stop`, `control`, `server_python`), Test 1, 2, 3, 9, 15 trong [tests/test_lifecycle.py](../tests/test_lifecycle.py). |
+| **#14 (`W06b`)** | Lifecycle lặp, phát hiện crash và log | [lifecycle/manager.py](../travel2pc/lifecycle/manager.py) (`_refresh`, `_control_locks`, `_log_path`, `_log_tail`), Test 1, 7, 8, 9, 12, 16, 17. |
+| **#15 (`W06c`)** | Ownership, cổng bận và cleanup an toàn | [lifecycle/manager.py](../travel2pc/lifecycle/manager.py) (`_port_busy`, `close_all`, `control`), Test 3, 4, 5, 6, 10, 11, 12, 15, 16, 17. |
 | **#16 (`W07a`)** | Kiểm thử crash/recovery, PREPARED và tombstone | Test 7, 13, 14, 18 trong [tests/test_lifecycle.py](../tests/test_lifecycle.py) kết hợp [tests/test_system.py](../tests/test_system.py). |
 | **#17 (`W07b`)** | Hồi quy lifecycle/cổng và bàn giao bằng chứng | Toàn bộ 18/18 test trong [tests/test_lifecycle.py](../tests/test_lifecycle.py) và toàn bộ suite CI 5 job (xem [ACCEPTANCE.md](ACCEPTANCE.md)). |
 | **#18 (`W08`)** | Tài liệu dữ liệu, lifecycle và vận hành | Tài liệu [docs/HUU_HANDOFF.md](HUU_HANDOFF.md) này (sơ đồ DB, khóa, lifecycle, vận hành và kịch bản bảo vệ Mục 6). |
@@ -189,7 +191,7 @@ Mỗi Resource Manager (`airline` và `hotel`) sử dụng một tệp SQLite đ
 
 ### 6.2. 5 câu hỏi giảng viên hay hỏi nhất về phần SV2 & cách trả lời ngắn gọn
 1. **Hỏi: Vì sao RM không tự timeout để mở khóa `PREPARED` khi Coordinator chết?**
-   - *Trả lời:* Vì sau khi RM đã bỏ phiếu `VOTE_YES` (`PREPARED`), Coordinator có thể đã ghi quyết định `COMMITTED` xuống đĩa rồi mới sập. Nếu RM tự ý hủy trong khi bên còn lại commit, hệ thống sẽ mất tính nguyên tử (atomicity). Do đó RM bắt buộc giữ khóa bền vững chờ Coordinator phục hồi và phát lại quyết định.
+   - *Trả lời:* Vì sau khi RM đã bỏ phiếu `VOTE_YES` (`PREPARED`), Coordinator có thể đã ghi quyết định `COMMITTED` xuống đĩa rồi mới sập. Nếu RM tự ý hủy trong khi bên còn lại commit, hệ thống sẽ mất tính nguyên tử (atomicity). RM giữ khóa bền vững. Khi khởi động lại, RM hỏi quyết định qua `status` và vẫn có thể nhận lệnh phát lại từ Coordinator.
 2. **Hỏi: Nếu gói `COMMIT` đã chạy xong ở Hotel nhưng Hotel sập trước khi gửi `ACK` về Coordinator thì khi Coordinator gửi lại `COMMIT`, tồn kho có bị trừ 2 lần không?**
    - *Trả lời:* Không. `commit` trong `participant.py` có tính **idempotent**: kiểm tra bảng `reservations`, nếu `state == 'COMMITTED'` thì trả về `{'state': 'COMMITTED'}` ngay mà không chạy lại câu lệnh `UPDATE inventory SET available = available - 1`.
 3. **Hỏi: Gói `PREPARE` bị trễ mạng (delay 3s > RPC timeout 2s) đến sau khi Coordinator đã quyết định `ABORT` thì chuyện gì xảy ra?**

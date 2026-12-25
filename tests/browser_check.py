@@ -2,7 +2,7 @@
 
 Tự khởi chạy run_dashboard.py trên cổng riêng + DB tạm (không đụng data/ của buổi demo),
 điều khiển trình duyệt bằng Playwright theo kịch bản demo (docs/DASHBOARD_SPEC.md mục 6/7),
-chụp ảnh từng bước và ghi biên bản Markdown. Cần lifecycle.py (bộ quản lý tiến trình của SV2).
+chụp ảnh từng bước và ghi biên bản Markdown. Cần travel2pc/lifecycle/manager.py (bộ quản lý tiến trình của SV2).
 
 Cài một lần:   pip install playwright
 Chạy bằng Chrome/Edge có sẵn trên máy (không cần tải trình duyệt):
@@ -27,8 +27,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from lifecycle import server_python
 from run_dashboard import force_utf8_output
+from travel2pc.lifecycle.manager import server_python
 
 
 def free_port(start: int) -> int:
@@ -105,8 +105,8 @@ def main() -> int:
         from playwright.sync_api import sync_playwright
     except ImportError:
         print('Thiếu Playwright: pip install playwright'); return 2
-    if not (ROOT / 'lifecycle.py').exists():
-        print('Thiếu lifecycle.py (bộ quản lý tiến trình của SV2): chưa thể kiểm thử lifecycle qua web.'); return 2
+    if not (ROOT / 'travel2pc/lifecycle/manager.py').exists():
+        print('Thiếu travel2pc/lifecycle/manager.py (bộ quản lý tiến trình của SV2): chưa thể kiểm thử lifecycle qua web.'); return 2
 
     stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
     out = Path(args.out) if args.out else ROOT / 'browser_evidence' / stamp
@@ -523,11 +523,11 @@ def main() -> int:
         tmp.cleanup()
 
     commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True).stdout.strip() or 'không rõ'
-    dirty = bool(subprocess.run(['git', 'status', '--porcelain', '--', 'web', 'dashboard_api.py', 'run_dashboard.py'], cwd=ROOT,
+    dirty = bool(subprocess.run(['git', 'status', '--porcelain', '--', 'web', 'travel2pc', 'run_dashboard.py', 'server.py', 'client.py', 'tests/browser_check.py'], cwd=ROOT,
                                 capture_output=True, text=True).stdout.strip())
     lines = ['# Biên bản kiểm thử trình duyệt dashboard', '',
              f'- Thời điểm: {datetime.now().isoformat(timespec="seconds")}',
-             f'- Commit: {commit}' + (' (có thay đổi chưa commit ở web/, dashboard_api.py, run_dashboard.py)' if dirty else ''),
+             f'- Commit: {commit}' + (' (có thay đổi chưa commit trong mã dashboard hoặc kiểm thử)' if dirty else ''),
              f'- OS / Python: {platform.platform()} / {platform.python_version()}',
              f'- Trình duyệt: {browser_name}', f'- Cổng: dashboard {dash_port}, dịch vụ {base}–{base + 2}; DB tạm, không dùng data/ của demo',
              '', '| Ca | Nội dung | Kết quả | Quan sát | Giây |', '|---|---|---|---|---|']
