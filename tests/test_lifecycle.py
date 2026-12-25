@@ -18,6 +18,7 @@ from common import RpcError, rpc
 from dashboard_api import ApiError, DashboardAPI, LifecycleError, create_http_server
 from http.client import HTTPConnection
 from lifecycle import NAMES, ProcessManager
+from participant import Participant
 import json
 
 
@@ -218,7 +219,7 @@ class LifecycleTests(unittest.TestCase):
         def http_req(method, path, payload=None, with_token=True, token_val=None):
             conn = HTTPConnection('127.0.0.1', server.server_port, timeout=5)
             try:
-                body = json.dumps(payload or {}).encode() if method == 'POST' else None
+                body = (b'' if not with_token else json.dumps(payload or {}).encode()) if method == 'POST' else None
                 headers = {'Host': host, 'Origin': origin}
                 if method == 'POST':
                     headers['Content-Type'] = 'application/json'
@@ -341,6 +342,65 @@ class LifecycleTests(unittest.TestCase):
         hotel_snap = rpc(self.url('hotel'), 'snapshot')
         self.assertEqual(hotel_snap['locks'], [])
         self.assertEqual(hotel_snap['inventory'][0]['available'], 4)
+
+    def test_invalid_ports_config_is_rejected(self):
+        bad_configs = (
+            {'coordinator': 8000, 'airline': 8000, 'hotel': 8002},
+            {'coordinator': 0, 'airline': 8001, 'hotel': 8002},
+            {'coordinator': 70000, 'airline': 8001, 'hotel': 8002},
+            {'coordinator': True, 'airline': 8001, 'hotel': 8002},
+        )
+        for bad in bad_configs:
+            with self.subTest(ports=bad):
+                with self.assertRaises(ValueError):
+                    ProcessManager(root=ROOT, ports=bad)
+
+    def test_stale_port_busy_log_does_not_mask_subsequent_start_failure(self):
+        log_path = Path(self.tmp.name) / 'logs' / 'hotel.log'
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_text('OSError: [WinError 10048] Address already in use\n', encoding='utf-8')
+        argv = [self.manager.python, '-c', 'import sys; print("boom", file=sys.stderr); sys.exit(2)']
+        with patch.object(self.manager, '_argv', return_value=argv):
+            with self.assertRaises(LifecycleError) as caught:
+                self.manager.control('hotel', 'start')
+        self.assertEqual((caught.exception.status, caught.exception.code), (502, 'child_failed'))
+        self.assertIn('boom', str(caught.exception))
+
+    def test_close_all_interrupts_in_flight_start_promptly(self):
+        argv = [self.manager.python, '-c', 'import time; time.sleep(30)']
+        caught = []
+
+        def start_slow():
+            try:
+                self.manager.control('hotel', 'start')
+            except Exception as exc:
+                caught.append(exc)
+
+        with patch.object(self.manager, '_argv', return_value=argv):
+            worker = threading.Thread(target=start_slow)
+            started = time.monotonic()
+            worker.start()
+            self.assertTrue(wait_until(lambda: self.manager.snapshot()['hotel']['state'] == 'starting'))
+            self.manager.close_all()
+            worker.join(timeout=5.0)
+            elapsed = time.monotonic() - started
+        self.assertFalse(worker.is_alive())
+        self.assertLess(elapsed, 4.0)
+        self.assertEqual(len(caught), 1)
+        self.assertIsInstance(caught[0], LifecycleError)
+        self.assertEqual((caught[0].status, caught[0].code), (503, 'manager_closed'))
+        self.assertEqual(self.manager.snapshot()['hotel']['state'], 'stopped')
+
+    def test_participant_prepare_rejects_invalid_resource(self):
+        rm = Participant(Path(self.tmp.name) / 'rm-check.db')
+        for bad_resource in (None, '', 123, ['DEFAULT'], 'x' * 129):
+            with self.subTest(resource=bad_resource):
+                with self.assertRaises(ValueError):
+                    rm.handle('prepare', {'tx': 'tx-bad-res', 'resource': bad_resource})
+        snap = rm.handle('snapshot', {})
+        self.assertEqual(snap['reservations'], [])
+        self.assertEqual(snap['locks'], [])
+        self.assertEqual(snap['inventory'][0]['available'], 5)
 
 
 if __name__ == '__main__':

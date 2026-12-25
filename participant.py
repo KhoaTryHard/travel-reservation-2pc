@@ -25,6 +25,7 @@ class Participant:
             old=c.execute('SELECT * FROM reservations WHERE tx=?',(tx,)).fetchone()
             if action=='status': return {'state':old['state'] if old else 'UNKNOWN'}
             if action=='prepare':
+                if not isinstance(resource,str) or not resource or len(resource)>128: raise ValueError('Invalid resource')
                 if old:
                     if old['resource'] not in (None,resource): raise ValueError('tx reused with different resource')
                     return {'state':old['state'],'vote':old['state'] in ('PREPARED','COMMITTED')}
