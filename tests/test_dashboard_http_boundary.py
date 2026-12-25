@@ -6,9 +6,10 @@ import unittest
 from http.client import HTTPConnection
 from unittest.mock import Mock
 
-from test_dashboard_api import FakeRPC, URLS
-from dashboard_api import DashboardAPI, create_http_server
+from test_dashboard_api import URLS, FakeRPC
 
+from travel2pc.dashboard.api import DashboardAPI
+from travel2pc.dashboard.http_server import create_http_server
 
 ROUTES = (
     ('/api/bookings', {'token': 'boundary-book', 'airline': 'DEFAULT', 'hotel': 'DEFAULT'}),

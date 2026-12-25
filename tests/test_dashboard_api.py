@@ -8,8 +8,9 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from dashboard_api import ApiError, DashboardAPI, UpstreamError, create_http_server
-
+from travel2pc.dashboard.api import DashboardAPI
+from travel2pc.dashboard.http_server import create_http_server
+from travel2pc.shared.contracts import ApiError, UpstreamError
 
 URLS = {name: 'http://' + name for name in ('coordinator', 'airline', 'hotel')}
 

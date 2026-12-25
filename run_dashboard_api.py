@@ -1,6 +1,8 @@
 """Run Khoa's API against separately started RPC services (not the complete UI)."""
 import argparse
-from dashboard_api import DashboardAPI, create_http_server
+
+from travel2pc.dashboard.api import DashboardAPI
+from travel2pc.dashboard.http_server import create_http_server
 
 
 def main() -> None:

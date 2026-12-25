@@ -9,10 +9,11 @@ import uuid
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-from common import rpc
-from dashboard_api import DashboardAPI, create_http_server
-from lifecycle import NAMES, ProcessManager, server_python
 from run_dashboard import force_utf8_output
+from travel2pc.dashboard.api import DashboardAPI
+from travel2pc.dashboard.http_server import create_http_server
+from travel2pc.lifecycle.manager import NAMES, ProcessManager, server_python
+from travel2pc.shared.rpc import rpc
 
 
 def settled(urls, tx, state, timeout=15):

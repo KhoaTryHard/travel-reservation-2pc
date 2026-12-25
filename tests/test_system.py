@@ -1,9 +1,16 @@
-import sys,unittest,tempfile,subprocess,socket,time
-from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from common import rpc,RpcError
-from lifecycle import server_python
+from travel2pc.lifecycle.manager import server_python
+from travel2pc.shared.rpc import RpcError, rpc
+
 ROOT=Path(__file__).resolve().parents[1]
 
 class SystemTests(unittest.TestCase):

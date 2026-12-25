@@ -1,5 +1,7 @@
 # Bàn giao phần của Khánh (SV3) — Dashboard web, kiểm thử trình duyệt, hướng dẫn demo
 
+> Bản module hiện tại · [Sơ đồ 2PC](ARCHITECTURE.md) · [Phân vai và hỏi đáp](DEMO_SCRIPT.md) · [Đối chiếu đường dẫn](../README.md#module). Các mốc bàn giao bên dưới ghi nhận từng phiên bản.
+
 Ngày cập nhật: 14/11/2026. Phạm vi: W09 (dashboard tiếng Việt), W10 (kiểm thử trình duyệt/demo), W11 (hướng dẫn, đóng gói).
 Mọi con số dưới đây là kết quả đã chạy thật trong tài liệu này hoặc được ghi rõ là chưa chạy.
 

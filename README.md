@@ -2,6 +2,33 @@
 
 Bản học thuật Track B: mỗi giao dịch đặt một chỗ máy bay và một phòng khách sạn. Coordinator và hai Resource Manager chạy trong ba tiến trình, có ba SQLite DB riêng. Dashboard tiếng Việt điều khiển và quan sát hệ thống qua RPC thật. Runtime dùng Python 3.10+ và thư viện chuẩn.
 
+[Sơ đồ hệ thống và 4 luồng 2PC](docs/ARCHITECTURE.md) · [Kịch bản bảo vệ 14 phút và 15 câu hỏi](docs/DEMO_SCRIPT.md)
+
+<a id="module"></a>
+## Mở mã nguồn theo vai trò
+
+| Thành viên | Phần trình bày | Điểm bắt đầu đọc |
+|---|---|---|
+| Nguyễn Đăng Khoa · W01–W04 | Điều phối, quyết định, API và tích hợp | [Coordinator](travel2pc/coordinator/service.py) → [Recovery](travel2pc/coordinator/recovery.py) · [DashboardAPI](travel2pc/dashboard/api.py) |
+| Trần Lê Quang Hữu · W05–W08 | Hai RM, tồn kho, khóa, SQLite và tiến trình | [Participant](travel2pc/resources/participant.py) → [Inventory](travel2pc/resources/inventory.py) · [ProcessManager](travel2pc/lifecycle/manager.py) |
+| Dương Quốc Khánh · W09–W11 | CLI, web, mô phỏng lỗi và đóng gói | [Booking](travel2pc/client/booking.py) · [Web](web/js/booking.js) · [FaultInjector](travel2pc/chaos/faults.py) · [Release](tools/package_release.py) |
+
+```text
+travel2pc/
+  coordinator/   service.py, recovery.py
+  resources/     participant.py, inventory.py
+  lifecycle/     manager.py
+  dashboard/     api.py, http_server.py, load.py
+  client/        cli.py, booking.py
+  chaos/         faults.py
+  shared/        config.py, contracts.py, database.py, rpc.py
+web/
+  app.js         khởi tạo, gắn sự kiện và cập nhật màn hình
+  js/            state, dom, api, booking, services, transactions, load
+```
+
+**Đối chiếu với báo cáo cũ.** Khi đọc import nội bộ, đổi `coordinator.py`, `participant.py` và `lifecycle.py` sang ba tệp tương ứng trong bảng trên. `dashboard_api.py` tách thành [dashboard/](travel2pc/dashboard/), `common.py` tách thành [shared/](travel2pc/shared/). Dùng import đầy đủ như `from travel2pc.coordinator.service import Coordinator`. `server.py` và `client.py` vẫn là điểm chạy lệnh. `web/app.js` nạp [các ES module](web/js/) qua HTTP.
+
 ## Chạy dashboard
 
 ```powershell

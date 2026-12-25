@@ -1,25 +1,28 @@
 """Lifecycle tests with REAL child processes (W06/W07): temp DB/log dirs and free ports."""
+import os
 import socket
 import sys
 import tempfile
 import threading
 import time
 import unittest
-import os
 import venv
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from common import RpcError, rpc
-from dashboard_api import ApiError, DashboardAPI, LifecycleError, create_http_server
-from http.client import HTTPConnection
-from lifecycle import NAMES, ProcessManager
-from participant import Participant
 import json
+from http.client import HTTPConnection
+
+from travel2pc.dashboard.api import DashboardAPI
+from travel2pc.dashboard.http_server import create_http_server
+from travel2pc.lifecycle.manager import NAMES, ProcessManager
+from travel2pc.resources.participant import Participant
+from travel2pc.shared.contracts import ApiError, LifecycleError
+from travel2pc.shared.rpc import RpcError, rpc
 
 
 def free_port() -> int:
@@ -405,4 +408,3 @@ class LifecycleTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
-

@@ -6,8 +6,10 @@ from http.client import HTTPConnection, IncompleteRead, RemoteDisconnected
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from dashboard_api import DashboardAPI, create_http_server
-from test_dashboard_api import FakeRPC, URLS
+from test_dashboard_api import URLS, FakeRPC
+
+from travel2pc.dashboard.api import DashboardAPI
+from travel2pc.dashboard.http_server import create_http_server
 
 
 class DisconnectTests(unittest.TestCase):
