@@ -1,12 +1,19 @@
 """JSON qua HTTP cho CLI, Coordinator và Dashboard."""
 
 import json
+import os
 import socket
 from http.client import HTTPException
+from http.server import ThreadingHTTPServer
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from .contracts import UpstreamError
+
+
+class LoopbackHTTPServer(ThreadingHTTPServer):
+    # Windows cho phép hai listener cùng cổng nếu cả hai bật SO_REUSEADDR.
+    allow_reuse_address = os.name != 'nt'
 
 
 class RpcError(Exception):

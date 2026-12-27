@@ -8,6 +8,7 @@ from typing import Any
 from urllib.parse import unquote, urlsplit
 
 from travel2pc.shared.contracts import ApiError
+from travel2pc.shared.rpc import LoopbackHTTPServer
 
 from .api import DashboardAPI
 
@@ -44,7 +45,7 @@ def read_static(root: Path, url_path: str) -> tuple[bytes, str] | None:
 
 
 def create_http_server(
-    api: DashboardAPI, port: int = 8080, static_dir: str | Path | None = None
+    api: DashboardAPI, port: int = 8080, static_dir: str | Path | None = None, *, data_id: str = ''
 ) -> ThreadingHTTPServer:
     session_token = secrets.token_urlsafe(32)
     static_root = Path(static_dir).resolve() if static_dir is not None else None
@@ -98,7 +99,7 @@ def create_http_server(
                     raise ApiError(403, 'invalid_origin', 'Cross-origin request rejected')
                 path = urlsplit(self.path).path
                 if method == 'GET' and path == '/api/session':
-                    self._respond(200, {'session_token': session_token})
+                    self._respond(200, {'session_token': session_token, 'data_id': data_id})
                     return
                 if method == 'GET' and static_root is not None and not path.startswith('/api/'):
                     found = read_static(static_root, path)
@@ -135,6 +136,8 @@ def create_http_server(
                     if not isinstance(data, dict):
                         raise ApiError(400, 'invalid_input', 'JSON object required')
                 status, result = api.dispatch(method, path, data)
+                if path == '/api/overview':
+                    result = {**result, 'data_id': data_id}
                 self._respond(status, result)
             except ApiError as exc:
                 self._respond(exc.status, exc.body())
@@ -150,4 +153,4 @@ def create_http_server(
         def log_message(self, *args: Any) -> None:
             pass
 
-    return ThreadingHTTPServer(('127.0.0.1', port), Handler)
+    return LoopbackHTTPServer(('127.0.0.1', port), Handler)

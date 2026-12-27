@@ -2,8 +2,19 @@ import { clock } from './dom.js';
 
 export const NAMES = ['coordinator', 'airline', 'hotel'];
 export const NODE_LABEL = { coordinator: 'Coordinator', airline: 'Airline', hotel: 'Hotel' };
-export const REQ_KEY = 'htpt2pc.request.v1';
-export const LOAD_KEY = 'htpt2pc.loadrun.v1';
+export let REQ_KEY, LOAD_KEY;
+let dataId = null;
+
+// Tách bản lưu theo DB. Một tab đang mở không được retry vào lượt mới cùng cổng.
+export function selectData(id) {
+  if (dataId !== null && id !== dataId) {
+    window.location.reload();
+    throw new Error('Đã đổi thư mục dữ liệu. Đang tải lại dashboard.');
+  }
+  dataId = id;
+  REQ_KEY = `htpt2pc.request.v1.${id}`;
+  LOAD_KEY = `htpt2pc.loadrun.v1.${id}`;
+}
 
 export const S = {
   session: null,

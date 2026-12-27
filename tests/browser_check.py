@@ -120,11 +120,11 @@ def main() -> int:
     url = f'http://127.0.0.1:{dash_port}/'
     ports = {'coordinator': base, 'airline': base + 1, 'hotel': base + 2}
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0
-    def launch_dashboard():
+    def launch_dashboard(*options):
         with open(out / 'dashboard_stdout.log', 'ab') as log:
             return subprocess.Popen([server_python(), 'run_dashboard.py', '--port', str(dash_port),
                                      '--base-port', str(base), '--data-dir', str(data_dir),
-                                     '--log-dir', str(log_dir)], cwd=ROOT,
+                                     '--log-dir', str(log_dir), *options], cwd=ROOT,
                                     stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                     creationflags=flags,
                                     env={**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1'})
@@ -470,10 +470,9 @@ def main() -> int:
 
             def a20_load_then_book():
                 nonlocal dash
+                old_data_id = fetch_json(url + 'api/session')['data_id']
                 stop_dashboard(dash)
-                for f in data_dir.glob('*.db*'):
-                    f.unlink()
-                dash = launch_dashboard()
+                dash = launch_dashboard('--fresh')
                 deadline = time.monotonic() + 40
                 while time.monotonic() < deadline:
                     try:
@@ -485,8 +484,12 @@ def main() -> int:
                     time.sleep(.2)
                 else:
                     raise AssertionError('dashboard restart không sẵn sàng')
-                page.evaluate('() => localStorage.clear()'); page.reload()
+                assert fetch_json(url + 'api/session')['data_id'] != old_data_id
+                # Cùng tab và cổng, không xóa localStorage hoặc tệp DB của lượt trước.
                 wait_avail('airline', 5); wait_avail('hotel', 5)
+                assert page.locator('#bk-retry').is_disabled(), 'còn yêu cầu từ lượt cũ'
+                assert not page.inner_text('#ld-summary').strip(), 'còn đợt tải cũ'
+                assert page.locator('#tx-body tr').count() == 0
                 page.fill('#ld-count', '2'); page.fill('#ld-workers', '1'); page.click('#ld-submit')
                 wait_text('#ld-summary', 'Khớp', 40000)
                 book(); wait_avail('airline', 2); wait_avail('hotel', 2)
@@ -494,7 +497,7 @@ def main() -> int:
                 assert 'Chưa khớp' not in page.inner_text('#ld-summary')
                 page.reload(); wait_text('#ld-summary', '1 commit ngoài đợt tải')
                 return 'tải 2 rồi đặt thêm 1: đối chiếu vẫn “Khớp”, kể cả sau reload'
-            rep.step('A20', 'Đặt thêm sau đợt tải không làm đối chiếu báo sai', a20_load_then_book)
+            rep.step('A20', 'Lượt mới cùng cổng và tab, đặt thêm sau đợt tải', a20_load_then_book)
 
             def js_errors():
                 assert not page_errors, f'lỗi JS: {page_errors[:2]}'
