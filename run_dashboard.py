@@ -31,13 +31,21 @@ def build_manager(args):
     return ProcessManager(root=ROOT, ports=ports, data_dir=data_dir, log_dir=log_dir)
 
 
+def announce(message: str) -> None:
+    """Lỗi ghi ra terminal (pipe đóng, bảng mã cũ) không được ngắt vòng đời cụm."""
+    try:
+        print(message, flush=True)
+    except (OSError, ValueError):  # ValueError bao gồm UnicodeEncodeError và stream đã đóng
+        pass
+
+
 def autostart(manager, stopping=lambda: False) -> None:
     manager.check_ports()
     for name in START_ORDER:
         if stopping():
             return
         manager.control(name, 'start')
-        print(f'[dashboard] {name}: đã chạy', flush=True)
+        announce(f'[dashboard] {name}: đã chạy')
 
 
 def force_utf8_output() -> None:
@@ -107,24 +115,21 @@ def main() -> int:
                 )
                 return 1
             try:
-                print(
-                    f'[dashboard] DB: {manager.data_dir}\n[dashboard] Log: {manager.log_dir}',
-                    flush=True,
-                )
+                announce(f'[dashboard] DB: {manager.data_dir}\n[dashboard] Log: {manager.log_dir}')
                 if not args.no_autostart:
                     autostart(manager, lambda: stopping)
                 if not stopping:
-                    print(f'Dashboard: http://127.0.0.1:{server.server_port}', flush=True)
+                    announce(f'Dashboard: http://127.0.0.1:{server.server_port}')
                 server.timeout = 0.2
                 while not stopping:
                     server.handle_request()
             finally:
                 server.server_close()
-                print('[dashboard] Đang dừng các dịch vụ (giữ nguyên DB)…', flush=True)
+                announce('[dashboard] Đang dừng các dịch vụ (giữ nguyên DB)…')
     except (OSError, LifecycleError) as exc:
         print(f'[dashboard] {exc}', file=sys.stderr)
         return 1
-    print('[dashboard] Đã dừng và giải phóng các cổng.', flush=True)
+    announce('[dashboard] Đã dừng và giải phóng các cổng.')
     return 0
 
 

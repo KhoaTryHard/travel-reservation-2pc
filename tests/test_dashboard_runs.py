@@ -1,12 +1,13 @@
 """Ranh giới giữa hai lượt demo và vòng đời các node do dashboard tạo."""
 
 import argparse
+import io
 import os
 import socket
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 import run_dashboard
 from service_ports import service_ports
@@ -24,6 +25,16 @@ class DashboardRunTests(unittest.TestCase):
         self.ports = service_ports()
         self.manager = ProcessManager(data_dir=self.data, log_dir=self.logs, ports=self.ports)
         self.addCleanup(self.manager.close_all)
+
+    def test_redirected_windows_output_does_not_interrupt_autostart(self):
+        manager = Mock()
+        with io.TextIOWrapper(io.BytesIO(), encoding='cp1252') as output:
+            with patch('sys.stdout', output):
+                run_dashboard.autostart(manager)
+        self.assertEqual(
+            manager.control.call_args_list,
+            [call(name, 'start') for name in run_dashboard.START_ORDER],
+        )
 
     def test_node_releases_port_when_dashboard_pipe_disappears(self):
         self.manager.control('hotel', 'start')
