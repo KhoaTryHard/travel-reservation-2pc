@@ -30,7 +30,7 @@ from pathlib import Path
 
 from travel2pc.shared.config import ACTIONS, HOST, NAMES, PROJECT_ROOT, SERVICES
 from travel2pc.shared.contracts import LifecycleError
-from travel2pc.shared.rpc import RpcError, rpc
+from travel2pc.shared.rpc import LoopbackHTTPServer, RpcError, rpc
 
 START_TIMEOUT = 10.0  # seconds to wait for a correct /health after Popen
 STOP_TIMEOUT = 5.0  # seconds to wait after terminate() before kill()
@@ -118,6 +118,7 @@ class ProcessManager:
             str(self.ports[name]),
             '--db',
             str(self.data_dir / db_file),
+            '--watch-parent',
         ]
         if name == 'coordinator':
             argv += ['--airline', self._url('airline'), '--hotel', self._url('hotel')]
@@ -128,9 +129,27 @@ class ProcessManager:
         return argv
 
     def _port_busy(self, name: str) -> bool:
+        # Probe with the same bind policy as the server, without contacting another app.
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-            sock.settimeout(0.3)
-            return sock.connect_ex((HOST, self.ports[name])) == 0
+            if LoopbackHTTPServer.allow_reuse_address:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                sock.bind((HOST, self.ports[name]))
+            except OSError:
+                return True
+            return False
+
+    def check_ports(self) -> None:
+        """Fail before starting any service if the cluster would mix two runs."""
+        deadline = time.monotonic() + 1.0
+        while busy := [f'{name} ({self.ports[name]})' for name in NAMES if self._port_busy(name)]:
+            if time.monotonic() >= deadline:
+                raise LifecycleError(
+                    409,
+                    'port_busy',
+                    f'Cổng đang bận: {", ".join(busy)}. Dừng lượt cũ hoặc đổi --base-port.',
+                )
+            time.sleep(0.05)  # give children of a just-closed dashboard time to exit
 
     def _log_path(self, name: str) -> Path:
         return self.log_dir / f'{name}.log'
@@ -155,15 +174,18 @@ class ProcessManager:
             entry = self._state[name]
             proc = entry['proc']
             if proc is not None and proc.poll() is not None and entry['state'] == 'running':
+                self._close_handles(entry)
                 entry.update(
                     state='failed',
                     proc=None,
                     error=f'Child exited unexpectedly with code {proc.returncode}',
                 )
-                self._close_log(entry)
 
     @staticmethod
-    def _close_log(entry: dict) -> None:
+    def _close_handles(entry: dict) -> None:
+        proc = entry.get('proc')
+        if proc is not None and proc.stdin is not None:
+            proc.stdin.close()
         handle, entry['log'] = entry.get('log'), None
         if handle is not None:
             handle.close()
@@ -255,7 +277,7 @@ class ProcessManager:
                 self._argv(name),
                 cwd=self.root,
                 shell=False,
-                stdin=subprocess.DEVNULL,
+                stdin=subprocess.PIPE,  # child watches EOF if the dashboard dies abruptly
                 stdout=log,
                 stderr=log,
                 creationflags=flags,
@@ -271,8 +293,8 @@ class ProcessManager:
                 self._terminate(proc)
                 with self._mu:
                     entry = self._state[name]
+                    self._close_handles(entry)
                     entry.update(state='stopped', proc=None, error=None)
-                    self._close_log(entry)
                 raise LifecycleError(503, 'manager_closed', 'Process manager is shutting down')
             if proc.poll() is not None:  # child died before becoming healthy
                 tail = self._log_tail(name, offset=log_offset)
@@ -283,7 +305,13 @@ class ProcessManager:
                 raise LifecycleError(502, 'child_failed', f'{message}: {tail}')
             try:
                 health = rpc(self._url(name), 'health', {}, timeout=0.5)
-                if health.get('ok') is True and health.get('role') == role and proc.poll() is None:
+                # Another process can bind between the initial port check and Popen.
+                if (
+                    health.get('ok') is True
+                    and health.get('role') == role
+                    and health.get('pid') == proc.pid
+                    and proc.poll() is None
+                ):
                     self._set(name, state='running', error=None)
                     return
             except RpcError:
@@ -305,8 +333,8 @@ class ProcessManager:
         self._terminate(proc)
         with self._mu:
             entry = self._state[name]
+            self._close_handles(entry)
             entry.update(state='stopped', proc=None, error=None)
-            self._close_log(entry)
         deadline = time.monotonic() + self.stop_timeout
         while self._port_busy(name):
             if time.monotonic() >= deadline:
@@ -327,5 +355,5 @@ class ProcessManager:
     def _fail(self, name: str, message: str) -> None:
         with self._mu:
             entry = self._state[name]
+            self._close_handles(entry)
             entry.update(state='failed', proc=None, error=message)
-            self._close_log(entry)

@@ -1,6 +1,6 @@
-import { NAMES, REQ_KEY, LOAD_KEY, S, storeGet, node, onChange } from './js/state.js';
+import { NAMES, REQ_KEY, LOAD_KEY, S, selectData, storeGet, node, onChange } from './js/state.js';
 import { $, h, setText, setClass, setHidden, sleep, clock } from './js/dom.js';
-import { api, errText } from './js/api.js';
+import { api, ensureSession, errText } from './js/api.js';
 import {
   renderServices,
   renderInventory,
@@ -29,6 +29,7 @@ async function pollOnce() {
   try {
     const r = await api('GET', '/api/overview', null, 8000);
     if (r.ok && r.data && r.data.nodes) {
+      selectData(r.data.data_id);
       S.overview = r.data;
       S.overviewAt = new Date();
       S.dashDown = false;
@@ -108,7 +109,14 @@ function renderHeader() {
     b.replaceChildren(...lines.map((l) => h('p', { text: l })));
   }
 }
-function init() {
+async function init() {
+  try {
+    await ensureSession();
+  } catch {
+    setText($('#poll-state'), 'Đang kết nối lại…');
+    setTimeout(init, 1000);
+    return;
+  }
   onChange(render);
   S.req = storeGet(REQ_KEY);
   if (S.req && S.req.status === 'sending') S.req = { ...S.req, status: 'unknown' }; // trang bị tải lại khi đang gửi

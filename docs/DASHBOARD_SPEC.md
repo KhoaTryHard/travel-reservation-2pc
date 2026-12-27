@@ -12,8 +12,8 @@
 
 | Phương thức và đường dẫn | Dữ liệu và kết quả |
 |---|---|
-| GET `/api/session` | Lấy `session_token` cho POST. |
-| GET `/api/overview` | Sức khỏe, vòng đời và snapshot theo từng node. |
+| GET `/api/session` | Lấy `session_token` cho POST và `data_id` để chọn bản lưu theo thư mục DB. |
+| GET `/api/overview` | Sức khỏe, vòng đời, snapshot theo từng node và `data_id`. Tab đang mở tự tải lại khi đổi thư mục DB. |
 | GET `/api/transactions/{tx}` | Chi tiết một giao dịch, trạng thái từng RM, khóa và sự kiện. |
 | POST `/api/bookings` | `token`, `airline`, `hotel`. Thực hiện begin và end với cùng hạn chờ 30 giây. |
 | POST `/api/services/{name}/{action}` | Body `{}`. Node là `coordinator`, `airline` hoặc `hotel`. Lệnh là `start`, `stop` hoặc `restart`. |
@@ -27,7 +27,7 @@
 - Khi mất phản hồi hoặc nhận `outcome_unknown=true`, tra lại tx hoặc gửi đúng token và payload. HTTP 409 `token_conflict` báo đã dùng mã cho payload khác. Chỉ dùng mã mới cho yêu cầu mới.
 - Nếu `stale=true`, kiểm tra thời điểm đọc thành công cuối cùng. Không suy ra tồn bằng 0 từ node mất kết nối. Các snapshot được thu thập riêng.
 - Kết thúc đợt tải chưa chứng minh mọi giao dịch thành công. Đợi đủ ACK, kiểm tra khóa đã nhả, rồi đối chiếu mức giảm tồn mỗi bên với số COMMITTED trong đợt khi không có giao dịch khác xen vào.
-- [ProcessManager](../travel2pc/lifecycle/manager.py) chỉ điều khiển tiến trình do nó tạo. Cổng bận trả lỗi. Ctrl+C dừng các tiến trình con, giữ lại DB. Node bị crash cần được khởi động lại trên cùng DB để quan sát phục hồi.
+- [ProcessManager](../travel2pc/lifecycle/manager.py) chỉ điều khiển tiến trình do nó tạo. Cổng bận khi tự khởi động khiến dashboard thoát và dọn các node đã tạo. Cổng bận khi bấm **Chạy** trả HTTP 409. Ctrl+C dừng các tiến trình con, giữ lại DB. Nếu dashboard bị đóng đột ngột, các node do nó tạo nhận EOF từ pipe và tự thoát. Node bị crash cần được khởi động lại trên cùng DB để quan sát phục hồi.
 
 ## RPC nội bộ
 

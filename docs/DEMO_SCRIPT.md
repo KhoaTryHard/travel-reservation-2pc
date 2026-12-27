@@ -4,14 +4,13 @@ Mở sẵn [sơ đồ](ARCHITECTURE.md), [bảng phân vai](../README.md#module)
 
 ## Chuẩn bị trước giờ
 
-Từ thư mục gốc, chạy PowerShell với thư mục dữ liệu mới cho mỗi lần diễn tập.
+Từ thư mục gốc, chạy lệnh sau trong PowerShell cho mỗi lần diễn tập. Nếu đang có lượt cũ, nhấn Ctrl+C và đợi trả về dấu nhắc trước khi chạy lại.
 
 ```powershell
-$run = Get-Date -Format yyyyMMdd-HHmmss
-py -3.12 run_dashboard.py --data-dir "data/$run" --log-dir "logs/$run"
+py -3.12 run_dashboard.py --fresh
 ```
 
-Mở http://127.0.0.1:8080 trong cửa sổ riêng tư mới để tránh yêu cầu đã lưu từ buổi trước. Kiểm tra ba node đang chạy, tồn DEFAULT 5/5. Chỉ một người thao tác. Giữ nguyên dashboard và DB giữa các lần sập. Cuối buổi dùng Ctrl+C ở terminal để dừng cụm.
+Mở http://127.0.0.1:8080. Kiểm tra ba node đang chạy, tồn DEFAULT 5/5, không có khóa và danh sách giao dịch trống. Chỉ một người thao tác. Giữ nguyên dashboard và DB giữa các lần sập. Dùng **Chạy** trên thẻ node để phục hồi. Chỉ dùng `--fresh` khi bắt đầu lượt mới. Cuối buổi nhấn Ctrl+C ở terminal để dừng cụm. Đường dẫn DB và log của từng lượt được in khi khởi động.
 
 ## Trình tự và kết quả mong đợi
 

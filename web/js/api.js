@@ -1,4 +1,4 @@
-import { S } from './state.js';
+import { S, selectData } from './state.js';
 
 /* ---------- gọi API cùng nguồn ---------- */
 class NetErr extends Error {
@@ -8,12 +8,13 @@ class NetErr extends Error {
     this.aborted = !!aborted;
   }
 }
-async function ensureSession(force) {
-  if (S.session && !force) return S.session;
+export async function ensureSession() {
+  if (S.session) return S.session;
   const res = await fetch('/api/session', { cache: 'no-store' });
   const data = await res.json();
   if (!data || typeof data.session_token !== 'string')
     throw new NetErr('Không lấy được token phiên');
+  selectData(data.data_id);
   S.session = data.session_token;
   return S.session;
 }
