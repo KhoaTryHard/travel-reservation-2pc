@@ -83,14 +83,14 @@
         <div data-role="body"></div>
       </article>
     </div>
-    <p class="hint">“Tồn” là số lượng chưa trừ commit. “Đang giữ” lấy từ reservation PREPARED. “Chưa giữ” = max(tồn − đang giữ, 0) và <strong>không</strong> hứa nhận được booking mới: khóa độc quyền theo resource có thể từ chối khi đang chờ quyết định.</p>
+    <p class="hint">“Tồn” gồm cả chỗ đang giữ ở trạng thái PREPARED. Khi một giao dịch giữ khóa, dịch vụ <strong>không nhận thêm yêu cầu cho cùng tài nguyên</strong> dù vẫn còn chỗ chưa giữ.</p>
   </section>
 
   <div class="grid2 top-align">
     <section class="card" aria-labelledby="booking-title">
       <h2 id="booking-title">Đặt combo</h2>
       <form id="bk-form" autocomplete="off">
-        <label for="bk-token">Mã yêu cầu (idempotency token)</label>
+        <label for="bk-token">Mã yêu cầu</label>
         <div class="row">
           <input id="bk-token" type="text" maxlength="128" required spellcheck="false">
           <button type="button" id="bk-newtoken" class="secondary">Mã mới</button>
@@ -118,16 +118,16 @@
       <p id="bk-lock" class="note" hidden></p>
       <div id="bk-status" class="status" role="status" aria-live="polite"></div>
       <div id="bk-result"></div>
-      <p class="hint">“Gửi lại” luôn dùng đúng mã và nội dung đã lưu trên trình duyệt, kể cả sau khi tải lại trang. Không có token mới tự sinh cho yêu cầu cũ.</p>
+      <p class="hint">“Gửi lại” dùng đúng mã và nội dung đã lưu, kể cả sau khi tải lại trang. Để đặt thêm, chọn “Mã mới”.</p>
     </section>
 
     <section class="card" aria-labelledby="demo-title">
-      <h2 id="demo-title">Demo: gây lỗi và tải đồng thời</h2>
+      <h2 id="demo-title">Mô phỏng lỗi và chạy tải</h2>
       <h3>Gây lỗi một lần</h3>
       <form id="ft-form" autocomplete="off" novalidate>
         <div class="row two">
           <div>
-            <label for="ft-service">Node</label>
+            <label for="ft-service">Dịch vụ</label>
             <select id="ft-service">
               <option value="coordinator">Coordinator</option>
               <option value="airline">Airline</option>
@@ -148,7 +148,7 @@
             </select>
           </div>
           <div>
-            <label for="ft-seconds">Số giây delay (0–30)</label>
+            <label for="ft-seconds">Thời gian chờ (0–30 giây)</label>
             <input id="ft-seconds" type="number" min="0" max="30" step="0.5" value="3">
           </div>
         </div>
@@ -162,11 +162,11 @@
       <form id="ld-form" autocomplete="off" novalidate>
         <div class="row two">
           <div>
-            <label for="ld-count">Số booking (1–50)</label>
+            <label for="ld-count">Số yêu cầu đặt chỗ (1–50)</label>
             <input id="ld-count" type="number" min="1" max="50" step="1" value="10">
           </div>
           <div>
-            <label for="ld-workers">Số worker (1–8)</label>
+            <label for="ld-workers">Số luồng xử lý (1–8)</label>
             <input id="ld-workers" type="number" min="1" max="8" step="1" value="4">
           </div>
         </div>
@@ -176,7 +176,7 @@
       <progress id="ld-progress" max="1" value="0" hidden></progress>
       <p id="ld-summary" class="line"></p>
       <div class="tablewrap" id="ld-wrap" hidden>
-        <table class="data" aria-label="Kết quả từng booking trong đợt tải">
+        <table class="data" aria-label="Kết quả từng yêu cầu trong đợt tải">
           <thead><tr><th>#</th><th>Mã yêu cầu</th><th>Kết quả</th><th>tx</th><th>ACK</th></tr></thead>
           <tbody id="ld-body"></tbody>
         </table>
@@ -203,18 +203,18 @@
             <tbody id="tx-body"></tbody>
           </table>
         </div>
-        <p class="hint">Sắp xếp theo thứ tự ghi trong Coordinator. Trạng thái Airline/Hotel đọc từ snapshot của từng node tại thời điểm khác nhau nên có thể tạm lệch nhau.</p>
+        <p class="hint">Giao dịch mới nhất ở đầu bảng. Trạng thái vé và phòng có thể tạm khác nhau do hai dịch vụ trả lời vào các thời điểm khác nhau.</p>
       </div>
       <div class="card" id="tx-detail" aria-live="off">
         <h3>Chi tiết giao dịch</h3>
-        <p class="note">Chọn một giao dịch trong bảng để xem payload, ACK, reservation, khóa và events từng node.</p>
+        <p class="note">Chọn một giao dịch để xem yêu cầu, xác nhận (ACK), chỗ đang giữ, khóa và lịch sử của từng dịch vụ.</p>
       </div>
     </div>
   </section>
 </main>
 
 <footer>
-  <p>Chỉ chạy trên loopback (127.0.0.1). Snapshot của các node không phải một ảnh chụp phân tán nhất quán; events được sắp theo seq trong từng node, không có thứ tự thời gian toàn cục.</p>
+  <p>Hệ thống chạy trên máy cục bộ (127.0.0.1). Mỗi dịch vụ ghi nhật ký riêng, nên không thể so thứ tự sự kiện giữa các dịch vụ chỉ bằng số thứ tự.</p>
 </footer>
 <script type="module" src="app.js"></script>
 </body>

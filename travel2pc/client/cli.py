@@ -12,9 +12,8 @@ from travel2pc.shared.rpc import RpcError, rpc
 from .booking import book
 
 
-# tạo nhiều yêu cầu đồng thời để kiểm tra khả năng chịu lỗi của Coordinator và Participant
 def run_load(args: argparse.Namespace) -> list[dict]:
-    """In danh sách yêu cầu trước khi gửi để có thể retry đúng từng token."""
+    """In từng mã yêu cầu trước khi gửi để có thể thử lại nếu mất phản hồi."""
     requests = [
         {"token": str(uuid.uuid4()), "airline": args.airline, "hotel": args.hotel}
         for _ in range(args.count)
@@ -24,7 +23,6 @@ def run_load(args: argparse.Namespace) -> list[dict]:
         return list(pool.map(lambda payload: book(args.url, **payload), requests))
 
 
-# đọc các tham số từ dòng lệnh, gọi RPC và in kết quả ra stdout. Trả về 0 nếu tất cả các yêu cầu đều thành công, 1 nếu có lỗi.
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(

@@ -1,4 +1,4 @@
-"""Isolated RPC services for integration tests, including crash/restart scenarios."""
+"""Tạo cụm RPC riêng để kiểm thử lỗi và khởi động lại dịch vụ."""
 
 import tempfile
 import time
@@ -21,7 +21,7 @@ class RpcCluster:
         self.manager = ProcessManager(
             ports=service_ports(), data_dir=root / 'data', log_dir=root / 'logs'
         )
-        # Register before the first start, including partial startup failures.
+        # Đăng ký dọn dẹp trước khi chạy để xử lý cả trường hợp chỉ khởi động được một phần.
         case.addCleanup(self.manager.close_all)
         self.urls = self.manager.urls
         for name in START_ORDER:

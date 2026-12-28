@@ -55,7 +55,7 @@ def fetch_json(url: str):
 
 
 def stop_dashboard(proc) -> None:
-    """Dừng nhẹ để run_dashboard dọn các child; chỉ kill cứng khi quá hạn."""
+    """Cho bảng điều khiển thời gian dừng các tiến trình con trước khi buộc thoát."""
     if proc.poll() is not None:
         return
     try:
@@ -204,7 +204,7 @@ def main() -> int:
 
             def arm(service, point, mode='crash'):
                 page.select_option('#ft-service', service); page.select_option('#ft-point', point); page.select_option('#ft-mode', mode)
-                page.click('#ft-submit'); wait_text('#ft-status', 'Đã arm')
+                page.click('#ft-submit'); wait_text('#ft-status', 'Đã đặt lỗi')
 
             def svc_click(name, action):
                 page.click(f'.service[data-name={name}] button[data-action={action}]')
@@ -245,18 +245,18 @@ def main() -> int:
                 assert rows_for(state['t1']) == 1, 'có nhiều hơn một giao dịch cho cùng token'
                 assert avail('airline') == 4 and avail('hotel') == 4, 'tồn thay đổi sau retry'
                 return f'reload rồi Gửi lại: cùng tx {tx_before[:8]}, tồn vẫn 4/4'
-            rep.step('A03a', 'Reload + Gửi lại cùng token → cùng tx, tồn vẫn 4', a03_reload)
+            rep.step('A03a', 'Tải lại trang và gửi lại cùng mã, giao dịch giữ nguyên và tồn vẫn là 4', a03_reload)
 
             def a04_conflict():
                 tx_rows = page.locator('#tx-body tr').count()
                 page.fill('#bk-token', state['t1']); page.select_option('#bk-hotel', 'MISSING')
                 page.click('#bk-submit')
-                wait_text('#bk-status', 'Không dùng lại token với nội dung khác')
+                wait_text('#bk-status', 'Không dùng lại mã yêu cầu với nội dung khác')
                 time.sleep(1.5)
                 assert page.locator('#tx-body tr').count() == tx_rows, 'đã tạo giao dịch mới'
                 page.select_option('#bk-hotel', 'DEFAULT')
-                return 'UI chặn dùng lại token với payload khác; không có giao dịch mới'
-            rep.step('A04', 'Cùng token khác payload bị chặn, không tạo giao dịch', a04_conflict)
+                return 'Giao diện chặn việc dùng lại mã với nội dung khác; không có giao dịch mới'
+            rep.step('A04', 'Từ chối mã đã dùng với nội dung khác, không tạo giao dịch mới', a04_conflict)
 
             def a02_abort_and_dblclick():
                 page.click('#bk-newtoken')
@@ -290,8 +290,8 @@ def main() -> int:
                 wait_text('#bk-status', 'chưa có giao dịch với mã này')
                 page.click('#bk-retry'); wait_result('ABORTED')
                 wait_js("(t) => [...document.querySelectorAll('#tx-body tr')].filter(tr => tr.children[1].textContent === t).length === 1", state['t3'])
-                return 'mất kết nối → “Chưa xác định”, dữ liệu gắn nhãn cũ; Kiểm tra không kết luận bừa; Gửi lại cùng token → ABORTED, một giao dịch'
-            rep.step('A05/A06', 'Mất kết nối: unknown, dữ liệu cũ, không suy ra abort', a03_offline_unknown)
+                return 'mất kết nối → “Chưa xác định”, dữ liệu gắn nhãn cũ; Kiểm tra vẫn báo chưa xác định; Gửi lại cùng token → ABORTED, một giao dịch'
+            rep.step('A05/A06', 'Khi mất kết nối, hiển thị dữ liệu cũ và chờ xác định kết quả', a03_offline_unknown)
 
             def a03_two_tabs():
                 page2 = ctx.new_page(); page2.on('dialog', lambda d: d.accept())
@@ -302,7 +302,7 @@ def main() -> int:
                 assert rows_for(state['t3']) == 1, 'hai tab + retry tạo nhiều giao dịch'
                 page2.close()
                 return 'hai tab cùng gửi lại một token: vẫn một giao dịch'
-            rep.step('A03b', 'Hai tab + retry cùng token không đặt trùng', a03_two_tabs)
+            rep.step('A03b', 'Gửi lại cùng mã từ hai thẻ trình duyệt không gây đặt trùng', a03_two_tabs)
 
             def a08_before_decision():
                 arm('coordinator', 'after_votes')
@@ -389,8 +389,8 @@ def main() -> int:
                 wait_js("(t) => [...document.querySelectorAll('#tx-body tr')].filter(tr => tr.children[1].textContent === t).length === 1", state['t5'])
                 wait_avail('airline', 3); wait_avail('hotel', 3)
                 assert rows_for(state['t5']) == 1, 'token xuất hiện nhiều giao dịch'
-                return 'session mới; trình duyệt lấy lại session rồi retry token cũ, tồn vẫn 3/3'
-            rep.step('A19', 'Dashboard restart và retry với session mới', a19_dashboard_restart)
+                return 'Trình duyệt lấy mã phiên mới rồi gửi lại mã yêu cầu cũ, tồn vẫn là 3/3'
+            rep.step('A19', 'Khởi động lại bảng điều khiển và gửi lại yêu cầu trong phiên mới', a19_dashboard_restart)
 
             def a05_hotel_stop():
                 svc_click('hotel', 'stop'); wait_svc('hotel', 'Đã dừng')
@@ -455,7 +455,7 @@ def main() -> int:
                 a, h = avail('airline'), avail('hotel')
                 assert a == before[0] - committed and h == before[1] - committed and a >= 0 and h >= 0, 'tồn không khớp số commit'
                 rep.shot('09_tai_dong_thoi')
-                return f'10 booking/4 worker: {committed} COMMITTED trên {before[0]} chỗ; tồn {before[0]}→{a}, đối chiếu “Khớp”, không bán vượt'
+                return f'10 yêu cầu với 4 luồng: {committed} COMMITTED trên {before[0]} chỗ; tồn {before[0]}→{a}, đối chiếu “Khớp”, không bán vượt'
             rep.step('A14', 'Tải 10/4 chạy nền, không bán vượt, tồn khớp commit', a14_load)
 
             def a17_layout_narrow():
@@ -502,7 +502,7 @@ def main() -> int:
             def js_errors():
                 assert not page_errors, f'lỗi JS: {page_errors[:2]}'
                 return 'không có lỗi JavaScript chưa bắt'
-            rep.step('A17c', 'Không có lỗi JavaScript trong toàn bộ kịch bản', js_errors)
+            rep.step('A17c', 'Không phát sinh lỗi JavaScript trong các kịch bản', js_errors)
 
             browser_name = f'{browser.browser_type.name} {browser.version}' + ('' if args.browser == 'chromium' else f' (channel {args.browser})')
             ctx.close(); browser.close()
@@ -518,7 +518,7 @@ def main() -> int:
             assert files == ['airline.db', 'coordinator.db', 'hotel.db'], f'DB không còn đủ: {files}'
             return 'dừng dashboard → ba child đã dừng; ba tệp DB còn nguyên'
         rep.page = None
-        rep.step('A13', 'Dừng dashboard dọn đúng child, giữ DB', a13)
+        rep.step('A13', 'Dừng bảng điều khiển và các tiến trình con, giữ lại dữ liệu', a13)
     finally:
         stop_dashboard(dash)
         for f in log_dir.glob('*.log') if log_dir.exists() else []:

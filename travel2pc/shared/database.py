@@ -1,4 +1,4 @@
-"""SQLite WAL và nhật ký sự kiện cục bộ của từng node."""
+"""Mỗi dịch vụ có cơ sở dữ liệu SQLite riêng, dùng WAL và lưu sự kiện trong bảng events."""
 
 import sqlite3
 from contextlib import contextmanager

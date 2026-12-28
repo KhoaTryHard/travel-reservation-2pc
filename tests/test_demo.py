@@ -1,4 +1,4 @@
-"""Check CLI dispatch without touching a live demo cluster."""
+"""Kiểm tra lựa chọn kịch bản từ dòng lệnh mà không khởi động dịch vụ."""
 
 import io
 import unittest

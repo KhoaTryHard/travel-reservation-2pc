@@ -1,4 +1,4 @@
-"""W03b: a disconnected HTTP reader must not replay or interrupt a booking."""
+"""Khi trình duyệt ngắt kết nối, máy chủ vẫn xử lý yêu cầu đặt chỗ đúng một lần."""
 import json
 import threading
 import unittest

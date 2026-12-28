@@ -1,4 +1,4 @@
-"""Fault/unknown contract and real crash recovery through the dashboard API."""
+"""Kiểm tra tình huống mất phản hồi và phục hồi sau sự cố qua API."""
 import unittest
 
 from rpc_cluster import RpcCluster

@@ -1,4 +1,4 @@
-"""Lifecycle tests with REAL child processes (W06/W07): temp DB/log dirs and free ports."""
+"""Kiểm tra các tiến trình thật với cổng riêng và thư mục dữ liệu tạm."""
 import os
 import socket
 import sys
@@ -234,12 +234,12 @@ class LifecycleTests(unittest.TestCase):
         _, session_data = http_req('GET', '/api/session', with_token=False)
         token = session_data['session_token']
 
-        # Missing session token is rejected at HTTP boundary without starting child
+        # Từ chối yêu cầu thiếu mã phiên trước khi khởi động dịch vụ.
         st, err = http_req('POST', '/api/services/airline/start', with_token=False)
         self.assertEqual((st, err['error']['code']), (403, 'invalid_session'))
         self.assertEqual(self.manager.snapshot()['airline']['state'], 'stopped')
 
-        # Occupy hotel port externally before starting -> HTTP 409 port_busy
+        # Cổng Hotel đã có tiến trình khác sử dụng.
         with socket.socket() as external:
             external.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             external.bind(('127.0.0.1', self.ports['hotel']))
@@ -247,14 +247,14 @@ class LifecycleTests(unittest.TestCase):
             st, err = http_req('POST', '/api/services/hotel/start', token_val=token)
             self.assertEqual((st, err['error']['code']), (409, 'port_busy'))
 
-        # Start all 3 services via HTTP lifecycle endpoint and verify log files
+        # Khởi động ba dịch vụ qua HTTP và kiểm tra tệp nhật ký.
         for name in ('airline', 'hotel', 'coordinator'):
             st, res = http_req('POST', f'/api/services/{name}/start', token_val=token)
             self.assertEqual(st, 200)
             self.assertEqual(res['state'], 'running')
             self.assertTrue(Path(self.manager.snapshot()[name]['log']).exists())
 
-        # Crash hotel and verify web HTTP overview stays alive
+        # Bảng điều khiển vẫn hoạt động khi Hotel dừng đột ngột.
         rpc(self.url('hotel'), 'fault', {'point': 'after_prepare', 'mode': 'crash'})
         with self.assertRaises(RpcError):
             rpc(self.url('hotel'), 'prepare', {'tx': 'tx-http-crash', 'resource': 'DEFAULT'})
@@ -274,7 +274,7 @@ class LifecycleTests(unittest.TestCase):
             self.manager.control(name, 'start')
         api = DashboardAPI(self.urls(), manager=self.manager)
 
-        # 1. Coordinator crash BEFORE decision (after_votes) -> PREPARED -> restart -> ABORTED
+        # Trước khi ghi quyết định, Coordinator khởi động lại sẽ hủy giao dịch.
         api.fault({'service': 'coordinator', 'point': 'after_votes', 'mode': 'crash'})
         payload_before = {'token': 'mgr-before', 'airline': 'DEFAULT', 'hotel': 'DEFAULT'}
         with self.assertRaises(ApiError) as cm:
@@ -295,7 +295,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(snap['locks'], [])
             self.assertEqual(snap['inventory'][0]['available'], 5)
 
-        # 2. Coordinator crash AFTER decision (after_decision) -> restart -> COMMIT replayed once
+        # Sau khi ghi COMMITTED, Coordinator gửi lại quyết định khi khởi động lại.
         api.fault({'service': 'coordinator', 'point': 'after_decision', 'mode': 'crash'})
         payload_after = {'token': 'mgr-after', 'airline': 'DEFAULT', 'hotel': 'DEFAULT'}
         with self.assertRaises(ApiError) as cm:
@@ -317,7 +317,7 @@ class LifecycleTests(unittest.TestCase):
             self.manager.control(name, 'start')
         api = DashboardAPI(self.urls(), manager=self.manager)
 
-        # 1. Participant crashes after COMMIT before ACK -> restart replays ACK without double-deducting
+        # RM đã trừ số lượng nhưng chưa gửi ACK. Lệnh lặp chỉ trả lại kết quả.
         api.fault({'service': 'hotel', 'point': 'after_commit', 'mode': 'crash'})
         payload_ack = {'token': 'mgr-lost-ack', 'airline': 'DEFAULT', 'hotel': 'DEFAULT'}
         res_ack = api.book(payload_ack)
@@ -331,7 +331,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertTrue(retry_ack['complete'])
         self.assertEqual(rpc(self.url('hotel'), 'snapshot')['inventory'][0]['available'], 4)
 
-        # 2. Delayed PREPARE exceeds timeout -> tombstone rejects late PREPARE and never revives lock
+        # Lệnh prepare đến sau abort không được tạo lại khóa.
         api.fault({'service': 'hotel', 'point': 'before_prepare', 'mode': 'delay', 'seconds': 3})
         payload_late = {'token': 'mgr-late-prep', 'airline': 'DEFAULT', 'hotel': 'DEFAULT'}
         res_late = api.book(payload_late)

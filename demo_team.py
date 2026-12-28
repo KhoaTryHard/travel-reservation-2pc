@@ -40,7 +40,7 @@ def inventory(urls):
 
 
 def check_participants(manager):
-    """Kiểm tra đặt chỗ, gửi lại cùng token và khởi động lại Hotel."""
+    """Kiểm tra đặt chỗ, gửi lại cùng mã yêu cầu và khởi động lại Hotel."""
     urls = manager.urls
     before = inventory(urls)
     token = 'demo-' + str(uuid.uuid4())

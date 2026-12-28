@@ -1,4 +1,4 @@
-"""End-to-end transaction, fault and recovery checks."""
+"""Kiểm thử toàn bộ giao dịch 2PC, từ đặt chỗ đến phục hồi sau sự cố."""
 
 import sys
 import time

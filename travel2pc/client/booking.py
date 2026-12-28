@@ -1,13 +1,12 @@
-"""Booking qua hai RPC, giữ danh tính retry khi mất phản hồi."""
+"""Đặt vé và phòng qua hai lệnh RPC begin và end."""
 
 from travel2pc.shared.rpc import RpcError, rpc
 
 
-# Gọi RPC 'begin' và 'end' để đặt vé máy bay và khách sạn. Giữ danh tính retry khi mất phản hồi.
 def book(
     url: str, token: str, airline: str = "DEFAULT", hotel: str = "DEFAULT"
 ) -> dict:
-    """Keep the retry identity even when either RPC response is lost."""
+    """Giữ mã và nội dung yêu cầu để có thể gửi lại nếu mất phản hồi ở một trong hai bước."""
     payload = {"airline": airline, "hotel": hotel}
     tx = None
     try:

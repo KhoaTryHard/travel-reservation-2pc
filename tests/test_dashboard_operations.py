@@ -1,4 +1,4 @@
-"""Load concurrency and manager adapter tests; doubles are not lifecycle acceptance."""
+"""Kiểm tra tải đồng thời và lệnh điều khiển dịch vụ với bộ quản lý tiến trình giả lập."""
 import json
 import threading
 import time
@@ -77,7 +77,7 @@ class OperationTests(unittest.TestCase):
             with self.assertRaises(ApiError) as cm:
                 api.start_load({'count': 1})
             self.assertEqual(cm.exception.status, 409)
-            # Read endpoint remains available while workers are waiting.
+            # Vẫn đọc được tiến độ khi các luồng xử lý đang chờ.
             self.assertIn('nodes', api.overview())
         finally:
             gate.set()
