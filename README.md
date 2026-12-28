@@ -19,7 +19,19 @@ Cần Python 3.10 trở lên. Trong thư mục gốc, chạy một lệnh rồi 
 py -3.12 run_dashboard.py
 ```
 
-Có thể thay `py -3.12` bằng `python`. Ba node tự khởi động trên cổng 8000–8002. Dashboard dùng cổng 8080. Ctrl+C dừng các tiến trình do dashboard tạo và giữ DB. Để diễn tập với tồn mới, dùng thư mục dữ liệu mới theo [hướng dẫn](docs/DEMO_SCRIPT.md).
+Có thể thay `py -3.12` bằng `python`. Ba node tự khởi động trên cổng 8000–8002. Dashboard dùng cổng 8080. Lệnh trên dùng lại dữ liệu trong `data/`.
+
+### Bắt đầu lượt demo mới
+
+Dừng lượt đang chạy bằng **Ctrl+C**, đợi PowerShell hiện lại dấu nhắc rồi chạy lệnh sau cho mỗi lượt.
+
+```powershell
+py -3.12 run_dashboard.py --fresh
+```
+
+- `--fresh` (cũng có thể viết `--reset`) tạo ba DB mới, tồn 5 vé và 5 phòng, không có giao dịch hay khóa. Mỗi lượt có thư mục riêng trong `data/` và `logs/`. Terminal in đường dẫn để mở lại khi cần. Nếu chỉ định `--data-dir` hoặc `--log-dir` kèm `--fresh`, thư mục đó là thư mục cha.
+- **Phục hồi trong cùng lượt** bằng nút **Chạy** trên thẻ node. Nếu đã tắt cả dashboard, dùng `--data-dir` và `--log-dir` với đúng hai đường dẫn đã in, bỏ `--fresh`. Các bản lưu trình duyệt được tách theo thư mục DB.
+- Khi tự khởi động, dashboard kiểm tra cả ba cổng trước khi chạy dịch vụ. Nếu cổng bận, dashboard báo lỗi và thoát để tránh ghép hai lượt khác nhau. Không tự dừng tiến trình ngoài. Muốn chạy song song, dùng `py -3.12 run_dashboard.py --fresh --base-port 19300 --port 19380` và mở http://127.0.0.1:19380.
 
 **Thử ngay trên DB mới.** Chọn **Mã mới**, để hai ô DEFAULT rồi **Đặt combo**. Mở giao dịch và kiểm tra COMMITTED, ACK 2/2, tồn 5/5 → 4/4. **Gửi lại** phải giữ nguyên mã giao dịch và tồn. Chọn **Mã mới**, đổi Hotel thành MISSING để kiểm tra ABORTED và không còn khóa.
 

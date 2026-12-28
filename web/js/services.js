@@ -29,10 +29,12 @@ const LIFE = {
   stopped: ['Đã dừng', 'muted'],
   failed: ['Bị lỗi / đã thoát', 'bad'],
 };
+// lấy trạng thái tiến trình của node. Nếu không có, trả về {state: 'unmanaged', managed: false}.
 function lifeOf(name) {
   const n = node(name);
   return (n && n.lifecycle) || { state: 'unmanaged', managed: false };
 }
+//
 export function renderServices() {
   for (const card of document.querySelectorAll('.service')) {
     const name = card.dataset.name,
@@ -97,6 +99,7 @@ export function renderServices() {
     setClass($('[data-role=msg]', card), 'note ' + (msg.cls || ''));
   }
 }
+//vẽ tồn đang giữ PREPARED và khóa, tồn chưa giữ, tồn có khóa. Nếu dữ liệu không thay đổi, bỏ qua.
 export function renderInventory() {
   for (const card of document.querySelectorAll('.inventory')) {
     const name = card.dataset.name,
@@ -190,6 +193,7 @@ export function updateFaultHint() {
   setText($('#ft-hint'), FAULT_HINT[$('#ft-point').value] || '');
   setDisabled($('#ft-seconds'), $('#ft-mode').value !== 'delay');
 }
+//nút kích hoạt 1 lần
 export async function onFault(ev) {
   ev.preventDefault();
   const service = $('#ft-service').value,
@@ -246,6 +250,9 @@ export async function onFault(ev) {
   S.ftBusy = false;
   notify();
 }
+// danh sách các lỗi đang chờ.
+//  Nếu node khởi động lại, lỗi bị xóa khỏi danh sách. 
+// Nếu dữ liệu không thay đổi, bỏ qua.
 export function renderFaults() {
   setDisabled($('#ft-submit'), S.ftBusy);
   S.armed = S.armed.filter((a) => {

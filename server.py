@@ -2,14 +2,24 @@
 
 import argparse
 import json
+import os
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 from travel2pc.chaos.faults import FaultInjector
 from travel2pc.coordinator.service import Coordinator
 from travel2pc.resources.participant import Participant
 from travel2pc.shared.config import DEFAULT_URLS, HOST
+from travel2pc.shared.rpc import LoopbackHTTPServer
+
+
+def watch_parent(server):
+    """Chỉ manager giữ đầu ghi của pipe. Hệ điều hành đóng nó cả khi cha bị kill."""
+    try:
+        os.read(0, 1)
+    finally:
+        server.shutdown()
 
 
 def main() -> None:
@@ -24,6 +34,7 @@ def main() -> None:
     p.add_argument('--hotel', default=DEFAULT_URLS['hotel'])
     p.add_argument('--capacity', type=int, default=5)
     p.add_argument('--enable-chaos', action='store_true')
+    p.add_argument('--watch-parent', action='store_true', help=argparse.SUPPRESS)
     a = p.parse_args()
     faults = FaultInjector(a.enable_chaos)
     hook = faults.trigger
@@ -44,7 +55,7 @@ def main() -> None:
                 if not isinstance(d, dict):
                     raise ValueError('JSON object required')
                 if action == 'health':
-                    out = {'ok': True, 'role': a.role}
+                    out = {'ok': True, 'role': a.role, 'pid': os.getpid()}
                 elif action == 'fault':
                     out = faults.arm(d)
                 else:
@@ -66,7 +77,9 @@ def main() -> None:
         def log_message(self, *args):
             pass
 
-    with ThreadingHTTPServer((HOST, a.port), Handler) as server:
+    with LoopbackHTTPServer((HOST, a.port), Handler) as server:
+        if a.watch_parent:
+            threading.Thread(target=watch_parent, args=(server,), daemon=True).start()
         # Chụp danh sách trước khi nhận prepare mới. RM sạch không cần chạy nền.
         pending = app.prepared_transactions() if isinstance(app, Participant) else set()
 
@@ -84,7 +97,7 @@ def main() -> None:
         if isinstance(app, Coordinator) or pending:
             threading.Thread(target=recovery, args=(pending,), daemon=True).start()
         print(f'{a.role} listening on {HOST}:{a.port}', flush=True)
-        server.serve_forever()
+        server.serve_forever(poll_interval=0.1)
 
 
 if __name__ == '__main__':
