@@ -1,4 +1,4 @@
-"""HTTP boundary acceptance for W02c; no real lifecycle or browser is implied."""
+"""Kiểm tra các yêu cầu HTTP hợp lệ và những yêu cầu phải bị từ chối trước khi xử lý."""
 import json
 import threading
 import time
@@ -69,8 +69,8 @@ class HTTPBoundaryTests(unittest.TestCase):
                           ('Content-Length', str(len(body)))] if framing is None else framing
                 for key, value in fields:
                     connection.putheader(key, value)
-            # Send headers and body together. Otherwise Windows may reset the
-            # connection when a rejected header races a second client write.
+            # Gửi cả phần đầu và nội dung trong một lần ghi. Trên Windows, máy chủ có thể
+            # từ chối phần đầu và đóng kết nối trước lần ghi thứ hai.
             request_bytes = bytearray()
             with patch.object(connection, 'send', request_bytes.extend):
                 connection.endheaders(body if method == 'POST' else None)

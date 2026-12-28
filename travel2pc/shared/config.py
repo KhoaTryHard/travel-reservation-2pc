@@ -1,4 +1,4 @@
-"""Cấu hình cố định của ba node trên cùng máy."""
+"""Cấu hình ba dịch vụ chạy trên cùng máy."""
 
 from pathlib import Path
 
@@ -7,7 +7,7 @@ HOST = '127.0.0.1'
 NAMES = ('coordinator', 'airline', 'hotel')
 START_ORDER = ('airline', 'hotel', 'coordinator')
 ACTIONS = ('start', 'stop', 'restart')
-# name -> (server.py role, default port, database file inside the data directory)
+# Tên dịch vụ → (vai trò trong server.py, cổng mặc định, tệp SQLite)
 SERVICES = {
     'coordinator': ('coordinator', 8000, 'coordinator.db'),
     'airline': ('participant', 8001, 'airline.db'),

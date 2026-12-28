@@ -1,4 +1,4 @@
-"""JSON qua HTTP cho CLI, Coordinator và Dashboard."""
+"""Gửi và nhận dữ liệu JSON qua HTTP giữa máy khách và các dịch vụ."""
 
 import json
 import os

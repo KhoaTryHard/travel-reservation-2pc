@@ -1,4 +1,4 @@
-"""Single coordinator, durable decisions, idempotent replay and ACK tracking."""
+"""Điều phối hai pha, lưu quyết định và theo dõi xác nhận của từng dịch vụ."""
 
 import json
 import threading
@@ -30,7 +30,7 @@ class Coordinator:
             )
             abort_undecided(c)
 
-    # coordinator tính complete 2/2 chạy vòng phất lại cho bên thiếu ACK
+    # Chỉ đánh dấu hoàn tất khi tất cả dịch vụ tham gia đã xác nhận.
     def read(self, tx: str) -> dict:
         with db(self.path) as c:
             row = c.execute("SELECT * FROM transactions WHERE tx=?", (tx,)).fetchone()
@@ -65,7 +65,7 @@ class Coordinator:
                     self.deliver(row["tx"])
 
     def begin_transaction(self, d: dict) -> dict:
-        """BEGIN_TRANSACTION ghép một token với đúng một payload và một mã giao dịch."""
+        """BEGIN_TRANSACTION gắn mã yêu cầu với nội dung đặt chỗ và mã giao dịch duy nhất."""
         token = d.get("token")
         payload = {name: d.get(name, "DEFAULT") for name in self.participants}
         if not isinstance(token, str) or not token or len(token) > 128:
@@ -98,7 +98,7 @@ class Coordinator:
             r = self.read(tx)
             if r["state"] in ("COMMITTED", "ABORTED"):
                 return self.deliver(tx)
-            # Pha 1. Ghi START_2PC trước khi gửi VOTE_REQUEST cho từng RM.
+            # Pha 1. Lưu PREPARING trước khi hỏi từng dịch vụ có thể giữ chỗ hay không.
             self.decision(tx, "PREPARING")
             votes = []
             for name, url in self.participants.items():
@@ -109,7 +109,7 @@ class Coordinator:
                 except RpcError:
                     votes.append(False)
             self.hook("after_votes")
-            # Pha 2. Ghi bền GLOBAL_COMMIT hoặc GLOBAL_ABORT trước khi phát lệnh.
+            # Pha 2. Lưu quyết định trước khi gửi lệnh để có thể phục hồi nếu tiến trình dừng.
             self.decision(tx, "COMMITTED" if all(votes) else "ABORTED")
             self.hook("after_decision")
             return self.deliver(tx)

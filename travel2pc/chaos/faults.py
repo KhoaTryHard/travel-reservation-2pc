@@ -1,4 +1,4 @@
-"""One-shot crash/delay hooks for the local demo."""
+"""Mô phỏng lỗi một lần tại điểm đã chọn bằng cách dừng hoặc làm chậm tiến trình."""
 
 import os
 import threading
@@ -10,13 +10,12 @@ POINTS = frozenset(point for points in FAULT_POINTS.values() for point in points
 
 
 class FaultInjector:
-    # Khởi tạo danh sách lỗi đang chờ và khóa để đồng bộ hóa truy cập. Nếu không bật, tất cả các điểm lỗi đều bị bỏ qua.
     def __init__(self, enabled: bool) -> None:
         self.enabled = enabled
         self._pending: dict[str, dict] = {}
         self._lock = threading.Lock()
 
-    # kiểm tra ghi nhớ 1 lỗi đang chờ cho điểm lỗi đã chỉ định. Nếu có, thực hiện hành vi lỗi (crash hoặc delay) và xóa nó khỏi danh sách.
+    # Mỗi điểm chỉ lưu một lỗi. Lần cấu hình sau thay thế lần trước.
     def arm(self, data: dict) -> dict:
         if not self.enabled:
             raise ValueError("Chaos disabled")
@@ -33,7 +32,7 @@ class FaultInjector:
             self._pending[point] = data
         return {"armed": point}
 
-    # đến đúng điểm lỗi, thực hiện hành vi lỗi (crash hoặc delay) và xóa nó khỏi danh sách. Nếu không có lỗi đang chờ cho điểm lỗi đó, không làm gì cả.
+    # Lấy và xóa lỗi trong cùng vùng khóa để hai yêu cầu không kích hoạt lỗi hai lần.
     def trigger(self, point: str) -> None:
         with self._lock:
             fault = self._pending.pop(point, None)

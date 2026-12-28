@@ -1,4 +1,4 @@
-"""READY recovery must work even without a phase-two replay."""
+"""Kiểm tra RM đang ở PREPARED khi Coordinator chỉ trả lời truy vấn trạng thái."""
 
 import json
 import tempfile
@@ -62,7 +62,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(snapshot['locks'][0]['tx'], 'new')
 
     def test_restarted_process_queries_custom_port_without_replay(self):
-        # This HTTP endpoint can answer status but never initiates a commit.
+        # Máy chủ chỉ trả lời status để kiểm tra RM có tự hỏi quyết định hay không.
         queries = []
 
         class StatusOnly(BaseHTTPRequestHandler):

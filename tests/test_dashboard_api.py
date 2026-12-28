@@ -1,4 +1,4 @@
-"""Dashboard contract tests. Test doubles do not prove child lifecycle or browser UI."""
+"""Kiểm tra đầu vào và phản hồi của API đặt chỗ."""
 import json
 import sys
 import threading
@@ -135,7 +135,7 @@ class HTTPTests(unittest.TestCase):
 
 
 class RealRPCAPITests(unittest.TestCase):
-    """Real RPC children and separate temporary DBs; no lifecycle manager or UI."""
+    """Chạy các dịch vụ RPC với cơ sở dữ liệu tạm riêng, không qua giao diện."""
     def setUp(self):
         self.cluster = RpcCluster(self)
         self.api = DashboardAPI(self.cluster.urls)

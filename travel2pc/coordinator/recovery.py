@@ -9,7 +9,6 @@ from travel2pc.shared.database import db, event
 from travel2pc.shared.rpc import RpcError, rpc
 
 
-# hủy các giao dịch chưa có quyết định bền vững (ACTIVE, PREPARING) sang ABORTED
 def abort_undecided(connection: Connection) -> None:
     """Chỉ gọi lúc khởi động, trước khi nhận RPC mới."""
     rows = connection.execute(
@@ -22,7 +21,6 @@ def abort_undecided(connection: Connection) -> None:
         event(connection, row[0], "ABORTED")
 
 
-# coordinator gửi commit or abort, nhận phản hồi và lưu ACK
 def deliver_decision(
     path: Path, participants: dict[str, str], result: dict, hook: Callable[[str], None]
 ) -> None:

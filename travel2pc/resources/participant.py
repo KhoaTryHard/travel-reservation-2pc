@@ -1,5 +1,5 @@
-"""Persistent exclusive resource locks and tentative reservations.
-PREPARED survives restart. No participant timeout may unilaterally abort it.
+"""Quản lý khóa độc quyền và giữ chỗ tạm thời. Sau khi khởi động lại,
+dịch vụ vẫn giữ khóa của giao dịch PREPARED cho đến khi biết quyết định cuối.
 """
 
 from pathlib import Path
@@ -39,7 +39,7 @@ class Participant:
             }
 
     def recover(self, coordinator: str, pending: set[str]) -> set[str]:
-        """Hỏi quyết định cho các tx còn dở lúc restart. Không giữ SQLite khi gọi RPC."""
+        """Hỏi quyết định cho giao dịch còn dang dở. Đóng giao dịch SQLite trước khi gọi RPC."""
         for tx in pending & self.prepared_transactions():
             try:
                 reply = rpc(coordinator, "status", {"tx": tx})
@@ -52,10 +52,9 @@ class Participant:
                 self.commit(tx)
             elif reply.get("state") == "ABORTED":
                 self.abort(tx)
-        # Replay từ Coordinator có thể đã hoàn tất song song với truy vấn.
+        # Coordinator có thể đã gửi lại quyết định trong lúc RM hỏi trạng thái.
         return pending & self.prepared_transactions()
 
-    # xử lý các yêu cầu từ coordinator
     def handle(self, action: str, d: dict) -> dict:
         if action == "snapshot":
             with db(self.path) as c:
@@ -108,9 +107,8 @@ class Participant:
     def abort(self, tx: str) -> dict:
         return self._finalize(tx, "ABORTED")
 
-    # phía RM trả ACk về
     def _finalize(self, tx: str, target: str) -> dict:
-        """Replay cùng quyết định chỉ trả ACK, không trừ tồn lần nữa."""
+        """Khi nhận lại cùng quyết định, RM trả xác nhận mà không trừ số lượng lần nữa."""
         with db(self.path) as c:
             old = c.execute("SELECT * FROM reservations WHERE tx=?", (tx,)).fetchone()
             if old and old["state"] in ("COMMITTED", "ABORTED"):
@@ -125,7 +123,7 @@ class Participant:
             elif old:
                 c.execute("UPDATE reservations SET state=? WHERE tx=?", (target, tx))
             else:
-                # Tombstone prevents a delayed PREPARE from resurrecting an aborted tx.
+                # Nếu abort đến trước prepare, lưu ABORTED để yêu cầu đến muộn không tạo lại khóa.
                 c.execute("INSERT INTO reservations VALUES (?,NULL,?)", (tx, target))
             inventory.release(c, tx)
             event(c, tx, target)

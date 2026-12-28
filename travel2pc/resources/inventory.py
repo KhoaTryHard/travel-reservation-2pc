@@ -1,9 +1,9 @@
-"""Các lệnh tồn kho dùng chung transaction với reservation và event."""
+"""Cập nhật số lượng, khóa và lịch sử trong cùng giao dịch SQLite của dịch vụ."""
 
 from sqlite3 import Connection
 
 
-# khóa đông thời gian PREPARE, COMMIT, ABORT để tránh race condition
+# Chỉ giữ chỗ khi tài nguyên còn đủ số lượng và chưa bị khóa.
 def can_reserve(c: Connection, resource: str) -> bool:
     item = c.execute(
         "SELECT available FROM inventory WHERE resource=?", (resource,)
