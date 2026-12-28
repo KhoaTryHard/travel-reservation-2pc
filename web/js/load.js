@@ -38,6 +38,10 @@ function committedBaseline() {
   const commits = coordTxs().filter((t) => t.state === 'COMMITTED');
   return commits.every((t) => t.complete) ? commits.length : null;
 }
+// nút chạy tải. Nếu đang chạy hoặc đang bắt đầu, bỏ qua. 
+// Nếu số lượng yêu cầu hoặc số worker không hợp lệ, thông báo lỗi. 
+// Nếu gửi được yêu cầu bắt đầu tải, lưu thông tin đợt tải vào S.loadRun và localStorage rồi đọc tiến độ mỗi giây. 
+// Nếu bị từ chối vì đang có đợt tải khác, thông báo cảnh báo. Nếu không gửi được, thông báo lỗi.
 export async function onLoad(ev) {
   ev.preventDefault();
   if (S.loadStarting || (S.loadRun && S.loadRun.state === 'running')) return;
@@ -93,6 +97,7 @@ export async function onLoad(ev) {
   S.loadStarting = false;
   notify();
 }
+//đọc tiến độ mỗi giây
 export async function watchLoad() {
   const id = ++S.loadLoop;
   while (S.loadRun && id === S.loadLoop) {
