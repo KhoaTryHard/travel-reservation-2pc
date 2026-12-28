@@ -1,4 +1,4 @@
-"""Hợp đồng giữa API và bộ quản lý tiến trình."""
+"""Kiểu dữ liệu và lỗi dùng chung giữa API và bộ quản lý tiến trình."""
 
 from typing import Any, Protocol
 
@@ -19,7 +19,7 @@ class UpstreamError(Exception):
 
 
 class LifecycleError(ApiError):
-    """Expected manager failure; status/code/message cross the HTTP boundary."""
+    """API trả mã HTTP, mã lỗi và thông báo khi lệnh điều khiển thất bại."""
 
 
 class LifecycleManager(Protocol):

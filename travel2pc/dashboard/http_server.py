@@ -1,4 +1,4 @@
-"""HTTP cục bộ, session và các tài nguyên tĩnh của dashboard."""
+"""Máy chủ HTTP cục bộ quản lý phiên và phục vụ giao diện web."""
 
 import json
 import secrets
@@ -20,9 +20,9 @@ STATIC_TYPES = {
 
 
 def read_static(root: Path, url_path: str) -> tuple[bytes, str] | None:
-    """Return (body, content type) for a whitelisted file under root, else None.
+    """Chỉ đọc HTML, CSS và JavaScript trong thư mục web.
 
-    Only .html/.css/.js, no dot-files, no parent segments, no symlink escape."""
+    Từ chối tệp ẩn, đường dẫn ngược và liên kết trỏ ra ngoài thư mục."""
     rel = unquote(url_path)
     if rel == '/':
         rel = '/index.html'

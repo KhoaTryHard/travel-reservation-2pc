@@ -38,10 +38,7 @@ function committedBaseline() {
   const commits = coordTxs().filter((t) => t.state === 'COMMITTED');
   return commits.every((t) => t.complete) ? commits.length : null;
 }
-// nút chạy tải. Nếu đang chạy hoặc đang bắt đầu, bỏ qua. 
-// Nếu số lượng yêu cầu hoặc số worker không hợp lệ, thông báo lỗi. 
-// Nếu gửi được yêu cầu bắt đầu tải, lưu thông tin đợt tải vào S.loadRun và localStorage rồi đọc tiến độ mỗi giây. 
-// Nếu bị từ chối vì đang có đợt tải khác, thông báo cảnh báo. Nếu không gửi được, thông báo lỗi.
+
 export async function onLoad(ev) {
   ev.preventDefault();
   if (S.loadStarting || (S.loadRun && S.loadRun.state === 'running')) return;
@@ -55,7 +52,7 @@ export async function onLoad(ev) {
     workers < 1 ||
     workers > 8
   ) {
-    S.loadMsg = { text: 'Số booking phải là số nguyên 1–50 và số worker 1–8.', cls: 'bad' };
+    S.loadMsg = { text: 'Nhập số nguyên từ 1 đến 50 cho số yêu cầu và từ 1 đến 8 cho số luồng.', cls: 'bad' };
     notify();
     return;
   }
@@ -97,7 +94,7 @@ export async function onLoad(ev) {
   S.loadStarting = false;
   notify();
 }
-//đọc tiến độ mỗi giây
+
 export async function watchLoad() {
   const id = ++S.loadLoop;
   while (S.loadRun && id === S.loadLoop) {
@@ -136,17 +133,17 @@ export async function watchLoad() {
 function reconcile(run) {
   if (!run.before || run.before.airline == null || run.before.hotel == null)
     return {
-      text: 'Không đối chiếu tồn: lúc bắt đầu chưa đọc mới được tồn của cả hai RM.',
+      text: 'Thiếu số liệu ban đầu về vé hoặc phòng để đối chiếu.',
       cls: 'muted',
     };
   if (run.before.done == null)
     return {
-      text: 'Không đối chiếu tồn: lúc bắt đầu còn giao dịch chờ ACK hoặc chưa đọc được Coordinator.',
+      text: 'Chưa thể đối chiếu vì lúc bắt đầu tải còn giao dịch chờ ACK hoặc chưa có dữ liệu từ Coordinator.',
       cls: 'muted',
     };
   const co = node('coordinator');
   if (!nodeFresh(co))
-    return { text: 'Chưa đối chiếu: chưa đọc mới được Coordinator.', cls: 'warn' };
+    return { text: 'Đang chờ dữ liệu mới từ Coordinator để đối chiếu.', cls: 'warn' };
   const prefix = `load:${run.run_id}:`;
   const txs = co.snapshot.transactions.filter(
     (t) => typeof t.token === 'string' && t.token.startsWith(prefix),
@@ -173,7 +170,7 @@ function reconcile(run) {
   const a = inventoryNow('airline'),
     hh = inventoryNow('hotel');
   if (a == null || hh == null)
-    return { text: 'Chưa đối chiếu: chưa đọc mới được tồn của RM.', cls: 'warn' };
+    return { text: 'Đang chờ số vé và phòng còn lại để đối chiếu.', cls: 'warn' };
   const ok = a === run.before.airline - total && hh === run.before.hotel - total;
   return ok
     ? {
@@ -195,7 +192,7 @@ export function renderLoad() {
     S.loadMsg
       ? S.loadMsg.text
       : running
-        ? `Đang chạy: ${run.processed}/${run.count} yêu cầu (${run.workers} worker)…`
+        ? `Đang chạy: ${run.processed}/${run.count} yêu cầu (${run.workers} luồng)…`
         : run
           ? `Hoàn tất ${run.processed}/${run.count} yêu cầu.`
           : '',
@@ -223,7 +220,7 @@ export function renderLoad() {
         (rec ? ' — ' + rec.text : ''),
     );
     if (counts.UNKNOWN)
-      summary.title = 'Kết quả chưa xác định phải kiểm tra theo token trước khi chốt tổng.';
+      summary.title = 'Tra cứu các yêu cầu chưa rõ kết quả theo mã trước khi tính tổng.';
   }
   setHidden($('#ld-wrap'), !run || run.results.length === 0);
   if (run)

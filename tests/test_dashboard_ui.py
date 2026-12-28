@@ -1,4 +1,4 @@
-"""Phục vụ file tĩnh của dashboard và hợp đồng id giữa index.html và app.js (không cần trình duyệt)."""
+"""Kiểm tra tệp tĩnh và các ID mà JavaScript dùng để tìm phần tử HTML."""
 import re
 import threading
 import unittest

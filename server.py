@@ -1,4 +1,4 @@
-"""RPC transport and explicit opt-in, one-shot chaos hooks for local demos."""
+"""Máy chủ RPC hỗ trợ mô phỏng lỗi một lần khi bật --enable-chaos."""
 
 import argparse
 import json
@@ -15,7 +15,7 @@ from travel2pc.shared.rpc import LoopbackHTTPServer
 
 
 def watch_parent(server):
-    """Chỉ manager giữ đầu ghi của pipe. Hệ điều hành đóng nó cả khi cha bị kill."""
+    """Chỉ tiến trình cha giữ đầu ghi của đường ống. Khi cha dừng đột ngột, hệ điều hành đóng đầu ghi."""
     try:
         os.read(0, 1)
     finally:

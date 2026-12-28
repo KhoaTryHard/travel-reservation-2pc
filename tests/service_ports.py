@@ -1,4 +1,4 @@
-"""Cấp cổng riêng cho cả cụm trong các test tích hợp."""
+"""Cấp cổng riêng cho các dịch vụ trong từng lần kiểm thử."""
 
 import socket
 from contextlib import ExitStack
@@ -7,7 +7,7 @@ from travel2pc.shared.config import NAMES
 
 
 def service_ports() -> dict[str, int]:
-    # Keep earlier sockets bound so the OS cannot reuse a port within this set.
+    # Giữ các cổng đã cấp để hệ điều hành không chọn trùng cổng.
     with ExitStack() as stack:
         ports = {}
         for name in NAMES:

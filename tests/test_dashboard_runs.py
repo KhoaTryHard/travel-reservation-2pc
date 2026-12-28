@@ -1,4 +1,4 @@
-"""Ranh giới giữa hai lượt demo và vòng đời các node do dashboard tạo."""
+"""Kiểm tra dữ liệu giữa các lượt chạy và việc dừng tiến trình con."""
 
 import argparse
 import io

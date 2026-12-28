@@ -1,4 +1,4 @@
-"""Điều phối một đợt tải nền và lưu tối đa 20 đợt gần nhất."""
+"""Chạy từng đợt tải ở chế độ nền và lưu kết quả của 20 đợt gần nhất."""
 
 import copy
 import secrets
@@ -51,7 +51,7 @@ class LoadManager:
             except ApiError as exc:
                 result = {'token': token, **exc.body()}
             except Exception:
-                # Never leave the run stuck or silently invent a final decision.
+                # Vẫn ghi nhận tiến độ khi chưa biết quyết định cuối của giao dịch.
                 result = {
                     'token': token,
                     'outcome_unknown': True,

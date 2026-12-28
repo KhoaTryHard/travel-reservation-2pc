@@ -1,4 +1,4 @@
-"""CLI retry identity and partial-load failures, including real crash/recovery."""
+"""Kiểm tra việc gửi lại cùng mã yêu cầu và xử lý lỗi của từng lần đặt khi chạy đồng thời."""
 
 import contextlib
 import io

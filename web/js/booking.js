@@ -14,32 +14,32 @@ import { api, post, errText } from './api.js';
 import { selectTx } from './transactions.js';
 
 /* ----- đặt combo ----- */
-//sinh mã token mới cho yêu cầu đặt combo. Trả về chuỗi.
 export function newToken() {
   const d = new Date(),
     p = (x, n = 2) => String(x).padStart(n, '0');
   const rnd = Math.random().toString(36).slice(2, 6);
   return `booking-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${rnd}`;
 }
-//đang gửi mà chưa có phản hồi, hoặc đã gửi xong nhưng chưa xác định kết quả. Trả về 'sending', 'unknown', 'done' hoặc null.
+
+// Sau khi tải lại trang, yêu cầu đang gửi có thể đã đến máy chủ.
 const effStatus = (req) =>
   req && req.status === 'sending' && !S.inflight ? 'unknown' : req ? req.status : null;
-// lưu yêu cầu đặt combo vào S.req và localStorage. Nếu req là null, xóa bản lưu.
+
 function saveReq(req) {
   S.req = req;
   if (req) storeSet(REQ_KEY, req);
   else storeDel(REQ_KEY);
 }
-// tạo thông báo cho người dùng. Nếu text là chuỗi rỗng, xóa thông báo.
+
 export function setBk(text, cls) {
   S.bkMsg = text ? { text, cls: cls || '' } : null;
 }
-// trả về giao dịch đang đọc được từ Coordinator theo mã token của yêu cầu. Nếu không có, trả về null.
+
 function liveRecord(req) {
   const list = coordTxs();
   return list && req ? list.find((t) => t.token === req.token) || null : null;
 }
-// tạo chuỗi mô tả kết quả của yêu cầu đặt combo theo trạng thái của Coordinator. Nếu chưa có giao dịch, trả về null.
+
 function resultSummary(req, live) {
   const src = live || req;
   if (!src || !src.state) return null;
@@ -57,7 +57,7 @@ function resultSummary(req, live) {
     cls: 'warn',
   };
 }
-/* Coordinator đã ghi quyết định cuối cho đúng token/payload đang chờ → đóng yêu cầu, mở lại biểu mẫu. */
+/* Chỉ mở lại biểu mẫu khi quyết định khớp cả mã và nội dung yêu cầu đang chờ. */
 function settleFromCoordinator() {
   const req = S.req;
   if (S.inflight || effStatus(req) !== 'unknown' || !nodeFresh(node('coordinator'))) return;
@@ -75,7 +75,7 @@ function settleFromCoordinator() {
   S.formMode = null;
   setBk(`Coordinator ghi quyết định cuối: ${t.state}.`, t.state === 'COMMITTED' ? 'ok' : 'bad');
 }
-// vẽ lại biểu mẫu đặt combo theo trạng thái yêu cầu và dữ liệu Coordinator. Nếu chưa có yêu cầu, mở biểu mẫu để nhập mới.
+
 export function renderBooking() {
   settleFromCoordinator();
   const req = S.req,
@@ -108,7 +108,7 @@ export function renderBooking() {
   setText(
     lockEl,
     unresolved
-      ? `Có yêu cầu chưa xác định kết quả (mã ${req.token}). Biểu mẫu bị khóa để không dùng lại token với nội dung khác. Hãy Gửi lại cùng yêu cầu hoặc Kiểm tra.`
+      ? `Có yêu cầu chưa xác định kết quả (mã ${req.token}). Chọn “Kiểm tra” hoặc “Gửi lại” trước khi đặt mới.`
       : '',
   );
   const status = $('#bk-status');
@@ -164,7 +164,7 @@ export function renderBooking() {
       );
   }
 }
-// đọc dữ liệu từ biểu mẫu đặt combo. Trả về {token, airline, hotel}.
+
 function readBookingForm() {
   return {
     token: $('#bk-token').value.trim(),
@@ -172,7 +172,7 @@ function readBookingForm() {
     hotel: $('#bk-hotel').value,
   };
 }
-// lưu r ồi gửi yêu cầu , xử lí cac kết quả trả về từ Coordinator. Nếu đang gửi, bỏ qua. Nếu có yêu cầu chưa xác định kết quả, bỏ qua. Nếu bị từ chối vì token đã dùng cho nội dung khác, khôi phục bản lưu trước đó. Nếu bị từ chối trước khi thực hiện, khôi phục bản lưu trước đó và thông báo lỗi. Nếu gửi thành công nhưng chưa có quyết định cuối, lưu trạng thái chưa xác định và thông báo. Nếu gửi thành công và có quyết định cuối, lưu trạng thái đã xong, tạo mã mới cho yêu cầu tiếp theo và thông báo.
+
 async function sendBooking(payload) {
   if (S.inflight) return;
   S.inflight = true;
@@ -187,7 +187,7 @@ async function sendBooking(payload) {
     complete: false,
     savedAt: new Date().toISOString(),
   };
-  saveReq(req); // LƯU TRƯỚC KHI GỬI
+  saveReq(req); // Lưu trước khi gửi để có thể thử lại với cùng mã nếu mất kết nối.
   setBk('', '');
   notify();
   const restore = () => saveReq(prev);
@@ -248,7 +248,7 @@ async function sendBooking(payload) {
     notify();
   }
 }
-// xử lí sự kiện gửi biểu mẫu đặt combo. Nếu đang gửi hoặc có yêu cầu chưa xác định kết quả, bỏ qua. Nếu chưa nhập mã token, thông báo lỗi. Nếu mã token đã dùng cho nội dung khác, thông báo lỗi. Nếu có yêu cầu chưa xác định kết quả, thông báo lỗi. Nếu hợp lệ, đọc dữ liệu từ biểu mẫu và gửi yêu cầu.
+
 export function onBookingSubmit(ev) {
   ev.preventDefault();
   if (S.inflight) return;
@@ -270,7 +270,7 @@ export function onBookingSubmit(ev) {
   }
   if (req && req.token === p.token && (req.airline !== p.airline || req.hotel !== p.hotel)) {
     setBk(
-      `Mã ${p.token} đã dùng cho Airline ${req.airline} • Hotel ${req.hotel}. Không dùng lại token với nội dung khác — bấm “Mã mới”.`,
+      `Mã ${p.token} đã dùng cho Airline ${req.airline} • Hotel ${req.hotel}. Không dùng lại mã yêu cầu với nội dung khác — bấm “Mã mới”.`,
       'bad',
     );
     notify();
@@ -278,13 +278,13 @@ export function onBookingSubmit(ev) {
   }
   sendBooking(p);
 }
-// nút gửi lại
+
 export function onRetry() {
   if (S.inflight || !S.req) return;
   const { token, airline, hotel } = S.req;
-  sendBooking({ token, airline, hotel }); // giữ nguyên token/payload đã lưu
+  sendBooking({ token, airline, hotel }); // Dùng lại đúng mã và nội dung đã lưu.
 }
-// nút kiểm tra
+
 export async function onCheck() {
   const req = S.req;
   if (S.inflight || !req) return;
@@ -330,7 +330,7 @@ export async function onCheck() {
   }
   notify();
 }
-// nút hủy bản lưu, chỉ xoa trên trình duyệt 
+
 export function onDiscard() {
   if (S.inflight || !S.req) return;
   if (

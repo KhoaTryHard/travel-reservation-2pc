@@ -102,7 +102,7 @@ def main() -> int:
         with build_manager(args) as manager:
             api = DashboardAPI(manager.urls, manager=manager)
             try:
-                # Cùng DB giữ yêu cầu để retry khi restart. Lượt mới dùng bản lưu web riêng.
+                # Khi dùng lại cơ sở dữ liệu, trình duyệt có thể gửi lại yêu cầu đã lưu.
                 path = os.path.normcase(str(manager.data_dir.resolve()))
                 data_id = hashlib.sha256(path.encode()).hexdigest()
                 server = create_http_server(

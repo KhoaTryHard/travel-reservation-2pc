@@ -9,13 +9,13 @@ const FAULT_POINTS = {
 };
 const FAULT_HINT = {
   after_votes:
-    'Coordinator đã nhận đủ phiếu nhưng chưa ghi quyết định. Hai RM giữ PREPARED và khóa; khởi động lại Coordinator với cùng DB sẽ ghi ABORTED rồi phát lại.',
+    'Nếu Coordinator dừng trước khi lưu quyết định, các RM đã bỏ phiếu YES vẫn giữ khóa. Khi chạy lại, Coordinator ghi ABORTED và gửi lệnh hủy.',
   after_decision:
-    'Coordinator đã ghi quyết định bền vững trước pha 2. Khởi động lại với cùng DB: giữ quyết định, phát lại đến khi đủ ACK, tồn chỉ giảm một lần.',
+    'Coordinator đã lưu quyết định. Sau khi khởi động lại, dịch vụ gửi lại quyết định cho các bên chưa xác nhận.',
   after_ack_airline:
     'Coordinator lỗi ngay sau khi ghi ACK của Airline. Khởi động lại sẽ phát lại phần còn thiếu cho Hotel.',
   before_prepare:
-    'RM nhận prepare nhưng chưa xử lý. crash: Coordinator coi là không đồng ý → ABORT. delay quá 2 giây: RPC timeout, thông điệp muộn bị tombstone chặn.',
+    'Nếu RM dừng hoặc chậm quá 2 giây, Coordinator hủy giao dịch. Khi đã ghi ABORTED, RM từ chối lệnh prepare đến muộn.',
   after_prepare:
     'Nếu đã ghi PREPARED, RM giữ khóa khi khởi động lại và hỏi Coordinator qua status. Chỉ nhả khóa khi biết quyết định cuối.',
   before_commit:
@@ -29,12 +29,12 @@ const LIFE = {
   stopped: ['Đã dừng', 'muted'],
   failed: ['Bị lỗi / đã thoát', 'bad'],
 };
-// lấy trạng thái tiến trình của node. Nếu không có, trả về {state: 'unmanaged', managed: false}.
+
 function lifeOf(name) {
   const n = node(name);
   return (n && n.lifecycle) || { state: 'unmanaged', managed: false };
 }
-//
+
 export function renderServices() {
   for (const card of document.querySelectorAll('.service')) {
     const name = card.dataset.name,
@@ -99,7 +99,7 @@ export function renderServices() {
     setClass($('[data-role=msg]', card), 'note ' + (msg.cls || ''));
   }
 }
-//vẽ tồn đang giữ PREPARED và khóa, tồn chưa giữ, tồn có khóa. Nếu dữ liệu không thay đổi, bỏ qua.
+
 export function renderInventory() {
   for (const card of document.querySelectorAll('.inventory')) {
     const name = card.dataset.name,
@@ -115,7 +115,7 @@ export function renderInventory() {
         h('p', {
           class: 'note',
           text: n
-            ? 'Không xác định — chưa có snapshot, không hiển thị tồn bằng 0.'
+            ? 'Chưa có dữ liệu về số lượng còn lại.'
             : 'Chưa có dữ liệu.',
         }),
       ];
@@ -153,7 +153,7 @@ export function renderInventory() {
               {},
               h('p', { class: 'res-name', text: r.resource }),
               h('div', { class: 'bignum', text: String(r.available) }),
-              h('div', { class: 'meta', text: 'tồn (chưa trừ commit)' }),
+              h('div', { class: 'meta', text: 'tồn (gồm cả chỗ đang giữ)' }),
             ),
             h(
               'div',
@@ -193,7 +193,7 @@ export function updateFaultHint() {
   setText($('#ft-hint'), FAULT_HINT[$('#ft-point').value] || '');
   setDisabled($('#ft-seconds'), $('#ft-mode').value !== 'delay');
 }
-//nút kích hoạt 1 lần
+
 export async function onFault(ev) {
   ev.preventDefault();
   const service = $('#ft-service').value,
@@ -212,7 +212,7 @@ export async function onFault(ev) {
   if (
     S.armed.length &&
     !window.confirm(
-      'Đã có lệnh lỗi đang chờ. Một kịch bản chính chỉ nên arm một lỗi. Vẫn arm thêm?',
+      'Đã đặt lỗi trong lượt này. Bạn muốn đặt thêm lỗi?',
     )
   )
     return;
@@ -230,29 +230,27 @@ export async function onFault(ev) {
         pid: lifeOf(service).pid || null,
       });
       S.ftMsg = {
-        text: `Đã arm ${NODE_LABEL[service]} • ${point} • ${mode}. Lỗi chỉ xảy ra một lần ở lần gọi tiếp theo.`,
+        text: `Đã đặt lỗi ${NODE_LABEL[service]} • ${point} • ${mode}. Lỗi xảy ra một lần khi dịch vụ đến điểm đã chọn.`,
         cls: 'ok',
       };
     } else
       S.ftMsg = {
         text:
-          'Không arm được: ' +
+          'Không đặt được lỗi: ' +
           errText(r) +
-          (r.status === 502 || r.status === 504 ? ' (node chưa sẵn sàng hoặc không phản hồi)' : ''),
+          (r.status === 502 || r.status === 504 ? ' (dịch vụ chưa sẵn sàng hoặc không phản hồi)' : ''),
         cls: 'bad',
       };
   } catch (e) {
     S.ftMsg = {
-      text: 'Không kết nối được dashboard — chưa biết lệnh arm đã tới node hay chưa.',
+      text: 'Mất kết nối với bảng điều khiển. Chưa rõ dịch vụ đã nhận lệnh đặt lỗi hay chưa.',
       cls: 'warn',
     };
   }
   S.ftBusy = false;
   notify();
 }
-// danh sách các lỗi đang chờ.
-//  Nếu node khởi động lại, lỗi bị xóa khỏi danh sách. 
-// Nếu dữ liệu không thay đổi, bỏ qua.
+
 export function renderFaults() {
   setDisabled($('#ft-submit'), S.ftBusy);
   S.armed = S.armed.filter((a) => {
@@ -273,8 +271,8 @@ export function renderFaults() {
         h(
           'li',
           {},
-          tag('Đã arm', 'warn'),
-          ` ${clock(a.at)} — ${NODE_LABEL[a.service]} • ${a.point} • ${a.mode}${a.mode === 'delay' ? ' ' + a.seconds + 's' : ''}. Dashboard không có API xem hook còn chờ hay đã chạy; hook bị xóa khi node khởi động lại.`,
+          tag('Đã đặt lỗi', 'warn'),
+          ` ${clock(a.at)} — ${NODE_LABEL[a.service]} • ${a.point} • ${a.mode}${a.mode === 'delay' ? ' ' + a.seconds + 's' : ''}. Chưa rõ lỗi đã xảy ra hay chưa. Khởi động lại dịch vụ sẽ xóa lỗi đã đặt.`,
         ),
       ),
     );
@@ -297,7 +295,7 @@ export async function onServiceClick(ev) {
       S.svcMsg[name] = {
         text:
           { start: 'Đã chạy', stop: 'Đã dừng', restart: 'Đã khởi động lại' }[action] +
-          ' (cùng DB cũ).',
+          ' (dùng lại dữ liệu cũ).',
         cls: 'ok',
       };
       S.armed = S.armed.filter((a) => a.service !== name);

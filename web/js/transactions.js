@@ -159,7 +159,7 @@ export function renderDetail() {
         h('h3', { text: 'Chi tiết giao dịch' }),
         h('p', {
           class: 'note',
-          text: 'Chọn một giao dịch trong bảng để xem payload, ACK, reservation, khóa và events từng node.',
+          text: 'Chọn một giao dịch để xem yêu cầu, xác nhận (ACK), chỗ đang giữ, khóa và lịch sử của từng dịch vụ.',
         }),
       );
     }
@@ -216,7 +216,7 @@ export function renderDetail() {
     parts.push(
       h('p', {
         class: 'status warn',
-        text: 'Không đọc được Coordinator — không kết luận giao dịch không tồn tại. Dữ liệu node khác (nếu có) ở dưới.',
+        text: 'Chưa thể xác minh giao dịch với Coordinator. Dữ liệu hiện có của các dịch vụ khác được hiển thị bên dưới.',
       }),
     );
   if (m.err) parts.push(h('p', { class: 'status warn', text: m.err + ' — hiển thị dữ liệu cũ.' }));
@@ -231,9 +231,9 @@ export function renderDetail() {
       h(
         'dl',
         { class: 'kv' },
-        h('dt', { text: 'Token' }),
+        h('dt', { text: 'Mã yêu cầu' }),
         h('dd', { class: 'mono', text: t.token }),
-        h('dt', { text: 'Payload' }),
+        h('dt', { text: 'Nội dung đặt chỗ' }),
         h('dd', { text: `Airline ${t.payload.airline} • Hotel ${t.payload.hotel}` }),
         h('dt', { text: 'Quyết định' }),
         h('dd', {}, tag(t.state, stateCls(t.state))),
@@ -253,18 +253,18 @@ export function renderDetail() {
     const kids = [
       h('h3', {}, NODE_LABEL[name], ' ', h('span', { class: 'fresh ' + f.cls, text: f.text })),
     ];
-    if (!snap) kids.push(h('p', { class: 'note', text: 'Không xác định / chưa có snapshot.' }));
+    if (!snap) kids.push(h('p', { class: 'note', text: 'Chưa có dữ liệu.' }));
     else {
       if (name !== 'coordinator') {
         kids.push(
           h(
             'p',
             { class: 'line' },
-            'Reservation: ',
+            'Giữ chỗ: ',
             snap.reservations.length
               ? snap.reservations.map((r) => [
                   tag(r.state, stateCls(r.state)),
-                  ` ${r.resource == null ? '(tombstone)' : r.resource} `,
+                  ` ${r.resource == null ? '(bản ghi hủy giao dịch)' : r.resource} `,
                 ])
               : '—',
           ),
@@ -285,7 +285,7 @@ export function renderDetail() {
               { class: 'tablewrap' },
               h(
                 'table',
-                { class: 'data', 'aria-label': 'Events của ' + NODE_LABEL[name] },
+                { class: 'data', 'aria-label': 'Sự kiện của ' + NODE_LABEL[name] },
                 h(
                   'thead',
                   {},
@@ -315,7 +315,7 @@ export function renderDetail() {
                 ),
               ),
             )
-          : h('p', { class: 'meta', text: 'Chưa có event cho giao dịch này.' }),
+          : h('p', { class: 'meta', text: 'Giao dịch này chưa có sự kiện.' }),
       );
     }
     parts.push(h('div', {}, ...kids));
@@ -323,7 +323,7 @@ export function renderDetail() {
   parts.push(
     h('p', {
       class: 'hint',
-      text: 'Events xếp theo seq trong từng node. Không suy ra thứ tự thời gian toàn cục từ timestamp khác node.',
+      text: 'Số thứ tự sự kiện chỉ có ý nghĩa trong từng dịch vụ.',
     }),
   );
   box.replaceChildren(...parts);

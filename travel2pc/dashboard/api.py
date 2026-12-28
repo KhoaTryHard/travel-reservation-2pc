@@ -1,4 +1,4 @@
-"""Local dashboard API, independent of business processes; standard library only."""
+"""API của bảng điều khiển chạy độc lập với các dịch vụ đặt chỗ."""
 
 from __future__ import annotations
 

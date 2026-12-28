@@ -1,20 +1,8 @@
-"""Process manager: start/stop/restart the three 2PC services as owned children.
+"""Quản lý ba tiến trình do bảng điều khiển khởi động.
 
-Implements the ``LifecycleManager`` protocol of ``travel2pc.shared.contracts``:
-
-    snapshot() -> {name: {state, managed, pid, error, ...}}   (fast, never blocks on control)
-    control(name, action) -> record                            (start / stop / restart)
-
-Rules (docs/DASHBOARD_SPEC.md):
-* Only children created here with ``Popen(shell=False)`` are ever controlled. argv, ports and
-  DB paths come from a fixed service map decided by the server, never from the browser.
-* A busy port that we do not own is reported as 409 ``port_busy``; that process is never
-  adopted or killed.
-* Restart reuses the same DB file. This module never deletes or resets data.
-* stdout/stderr go to a log file per service, so a full pipe can never block a child.
-* A child that dies (for example the chaos hook ``os._exit(86)``) is reported as ``failed``.
-  It is NOT restarted automatically, so the demo operator can observe the crash first.
-Standard library only.
+Mỗi dịch vụ có tệp nhật ký riêng và dùng lại cơ sở dữ liệu khi khởi động lại.
+Nếu cổng đã có tiến trình khác sử dụng, dịch vụ báo lỗi port_busy. Khi một
+tiến trình dừng bất thường, người dùng chọn thời điểm khởi động lại.
 """
 
 from __future__ import annotations
@@ -32,8 +20,8 @@ from travel2pc.shared.config import ACTIONS, HOST, NAMES, PROJECT_ROOT, SERVICES
 from travel2pc.shared.contracts import LifecycleError
 from travel2pc.shared.rpc import LoopbackHTTPServer, RpcError, rpc
 
-START_TIMEOUT = 10.0  # seconds to wait for a correct /health after Popen
-STOP_TIMEOUT = 5.0  # seconds to wait after terminate() before kill()
+START_TIMEOUT = 10.0  # Số giây chờ dịch vụ trả lời /health
+STOP_TIMEOUT = 5.0  # Số giây chờ sau terminate() trước khi dùng kill()
 ADDRESS_IN_USE = (
     "address already in use",
     "winerror 10048",
@@ -43,11 +31,7 @@ ADDRESS_IN_USE = (
 
 
 def server_python(python: str | None = None) -> str:
-    """Resolve the real interpreter on Windows, avoiding a venv redirector PID.
-
-    The servers use only the standard library. Resolve explicit interpreters
-    using that interpreter, preserving the caller's selected Python version.
-    """
+    """Trên Windows, lấy PID của trình thông dịch thực thay vì tiến trình chuyển tiếp của venv."""
     selected = python or sys.executable
     if os.name != "nt":
         return selected
@@ -111,7 +95,6 @@ class ProcessManager:
             for name in NAMES
         }
 
-    # ------------------------------------------------------------------ helpers
     def _url(self, name: str) -> str:
         return f"http://{HOST}:{self.ports[name]}"
 
@@ -140,7 +123,7 @@ class ProcessManager:
         return argv
 
     def _port_busy(self, name: str) -> bool:
-        # Probe with the same bind policy as the server, without contacting another app.
+        # Thử mở cổng như máy chủ để tránh gửi yêu cầu đến ứng dụng khác.
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
             if LoopbackHTTPServer.allow_reuse_address:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -151,7 +134,7 @@ class ProcessManager:
             return False
 
     def check_ports(self) -> None:
-        """Fail before starting any service if the cluster would mix two runs."""
+        """Kiểm tra mọi cổng trước khi chạy để tránh dùng lẫn dịch vụ của hai lượt."""
         deadline = time.monotonic() + 1.0
         while busy := [
             f"{name} ({self.ports[name]})" for name in NAMES if self._port_busy(name)
@@ -181,9 +164,8 @@ class ProcessManager:
         with self._mu:
             return self._closing
 
-    # chạy tiến trình độc lập và bắt lỗi riêng từng node
     def _refresh(self, name: str) -> None:
-        """Detect a child that exited on its own (crash). Caller must not hold ``_mu``."""
+        """Phát hiện tiến trình con tự thoát. Bên gọi phải nhả khóa _mu trước."""
         with self._mu:
             entry = self._state[name]
             proc = entry["proc"]
@@ -227,9 +209,8 @@ class ProcessManager:
         with self._mu:
             self._state[name].update(fields)
 
-    # --------------------------------------------------------------- public API
     def snapshot(self) -> dict[str, dict]:
-        """Fast read for /api/overview; never waits for a start/stop in progress."""
+        """Đọc trạng thái cho /api/overview mà không chờ lệnh khởi động hoặc dừng kết thúc."""
         for name in NAMES:
             self._refresh(name)
         return {name: self._record(name) for name in NAMES}
@@ -251,7 +232,7 @@ class ProcessManager:
             return self._record(name)
 
     def close_all(self) -> None:
-        """Cleanup on shutdown: stop only the children we own. DB files are kept."""
+        """Chỉ dừng các tiến trình con do lớp này tạo và giữ lại dữ liệu."""
         with self._mu:
             self._closing = True
         errors = []
@@ -270,7 +251,6 @@ class ProcessManager:
     def __exit__(self, *exc) -> None:
         self.close_all()
 
-    # ------------------------------------------------------------------ internals
     def _start(self, name: str) -> None:
         with self._mu:
             proc = self._state[name]["proc"]
@@ -333,7 +313,7 @@ class ProcessManager:
                 raise LifecycleError(502, "child_failed", f"{message}: {tail}")
             try:
                 health = rpc(self._url(name), "health", {}, timeout=0.5)
-                # Another process can bind between the initial port check and Popen.
+                # Tiến trình khác có thể chiếm cổng sau bước kiểm tra và trước khi gọi Popen.
                 if (
                     health.get("ok") is True
                     and health.get("role") == role

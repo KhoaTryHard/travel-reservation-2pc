@@ -22,9 +22,7 @@ import {
 } from './js/booking.js';
 import { onLoad, watchLoad, renderLoad } from './js/load.js';
 
-/* Dashboard 2PC — HTML/CSS/JavaScript thuần, chỉ gọi API cùng nguồn.
- * Nguyên tắc: không bịa số liệu; lỗi mạng ≠ ABORT; dữ liệu cũ có nhãn; không tự đổi token. */
-/* ---------- vòng polling: request sau bắt đầu khi request trước đã xong ---------- */
+// Chờ lần cập nhật trước hoàn tất để tránh hai phản hồi ghi đè lên nhau.
 async function pollOnce() {
   try {
     const r = await api('GET', '/api/overview', null, 8000);
@@ -45,7 +43,7 @@ async function pollOnce() {
   try {
     await refreshDetail();
   } catch (e) {
-    /* giữ vòng polling */
+    /* Thử lại vào lần cập nhật sau. */
   }
   try {
     render();

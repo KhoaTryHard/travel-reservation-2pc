@@ -41,7 +41,7 @@ export function stateCls(s) {
 }
 export const tag = (text, cls) => h('span', { class: 'tag ' + cls, text });
 
-/* Đồng bộ danh sách theo khóa: giữ nguyên phần tử (focus, vùng chọn) khi polling. */
+/* Cập nhật theo khóa để giữ tiêu điểm và vùng chọn khi dữ liệu thay đổi. */
 export function syncList(parent, items, keyOf, create, update) {
   const existing = new Map();
   for (const ch of Array.from(parent.children)) existing.set(ch.dataset.key, ch);
