@@ -9,11 +9,15 @@ from pathlib import Path
 def db(path: str | Path):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(path, timeout=10)
-    c.row_factory = sqlite3.Row
-    c.execute('PRAGMA journal_mode=WAL')
-    c.execute('PRAGMA synchronous=FULL')
+    c.row_factory = sqlite3.Row  # tính bền vững
+    c.execute(
+        "PRAGMA journal_mode=WAL"
+    )  # ghi xuống đĩa ngay lập tức, tránh mất dữ liệu khi crash (file db wal)
+    c.execute(
+        "PRAGMA synchronous=FULL"
+    )  # đảm bảo dữ liệu được ghi vào đĩa trước khi trả kết quả
     try:
-        c.execute('BEGIN IMMEDIATE')
+        c.execute("BEGIN IMMEDIATE")
         yield c
         c.commit()
     except BaseException:
@@ -24,7 +28,7 @@ def db(path: str | Path):
 
 
 def event(c: sqlite3.Connection, tx: str, state: str) -> None:
-    c.execute('INSERT INTO events(tx,state) VALUES (?,?)', (tx, state))
+    c.execute("INSERT INTO events(tx,state) VALUES (?,?)", (tx, state))
 
 
-EVENTS = 'CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, tx TEXT, state TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP)'
+EVENTS = "CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, tx TEXT, state TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP)"
